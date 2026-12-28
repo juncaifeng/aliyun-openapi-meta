@@ -4,10 +4,11 @@ members = [
     "crates/meta-core",
     "crates/runtime-bin",
     "crates/packager",
+    "crates/server",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/juncaifeng/aliyun-openapi-meta"
@@ -20,7 +21,7 @@ serde_yaml = "0.9"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 clap = { version = "4", features = ["derive", "string"] }
-rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 hmac = "0.12"
 sha1 = "0.10"
 sha2 = "0.10"
@@ -32,3 +33,14 @@ tar = "0.4"
 flate2 = "1"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 anyhow = "1"
+axum = "0.8"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "compression-gzip"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+rust-embed = { version = "8", features = ["compression"] }
+mime_guess = "2"
+tokio-stream = { version = "0.1", features = ["sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+futures = "0.3"
+

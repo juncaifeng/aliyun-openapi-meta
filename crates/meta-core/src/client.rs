@@ -69,6 +69,7 @@ pub struct InvokeResult {
     pub status: u16,
     pub text: String,
     pub truncated: bool,
+    pub request_id: Option<String>,
 }
 
 fn encode_query_pairs(pairs: &[(String, String)]) -> String {
@@ -365,19 +366,20 @@ pub async fn invoke(
     let raw_text = resp.text().await?;
 
     let is_sse = target.api.operation.is_sse || resp_ct.contains("text/event-stream");
+    let parsed_json: Option<Value> = serde_json::from_str::<Value>(&raw_text).ok();
+    let ok_request_id = parsed_json.as_ref().and_then(|v| {
+        v.get("RequestId").or_else(|| v.get("requestId")).and_then(|r| r.as_str()).map(|s| s.to_string())
+    });
     let content_text = if is_sse {
         aggregate_sse(&raw_text)
-    } else {
-        match serde_json::from_str::<Value>(&raw_text) {
-            Ok(v) => {
-                if (200..300).contains(&status) {
-                    serde_json::to_string_pretty(&v).unwrap_or_else(|_| raw_text.clone())
-                } else {
-                    raw_text.clone()
-                }
-            }
-            Err(_) => raw_text.clone(),
+    } else if let Some(v) = &parsed_json {
+        if (200..300).contains(&status) {
+            serde_json::to_string_pretty(v).unwrap_or_else(|_| raw_text.clone())
+        } else {
+            raw_text.clone()
         }
+    } else {
+        raw_text.clone()
     };
 
     if !(200..300).contains(&status) {
@@ -412,6 +414,7 @@ pub async fn invoke(
         status,
         text: final_text,
         truncated,
+        request_id: ok_request_id,
     })
 }
 

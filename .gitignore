@@ -27,3 +27,8 @@ nbdist/
 
 ### Mac OS ###
 .DS_Store
+
+# Rust / Web 构建与运行产物
+web/node_modules/
+web/dist/
+/data/

@@ -1,0 +1,12 @@
+.git
+.github
+target
+**/target
+web/node_modules
+web/dist
+node_modules
+data
+dist
+docs
+*.md
+!README.md

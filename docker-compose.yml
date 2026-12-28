@@ -1,0 +1,19 @@
+services:
+  aliyun-mcp-server:
+    build: .
+    image: aliyun-meta-mcp-server:local
+    ports:
+      - "8080:8080"
+    environment:
+      ALIBABA_CLOUD_ACCESS_KEY_ID: ${ALIBABA_CLOUD_ACCESS_KEY_ID:-}
+      ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${ALIBABA_CLOUD_ACCESS_KEY_SECRET:-}
+      ALIBABA_CLOUD_SECURITY_TOKEN: ${ALIBABA_CLOUD_SECURITY_TOKEN:-}
+      ALIBABA_CLOUD_REGION: ${ALIBABA_CLOUD_REGION:-cn-hangzhou}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
+    volumes:
+      - aliyun-mcp-data:/data
+    restart: unless-stopped
+
+volumes:
+  aliyun-mcp-data:
