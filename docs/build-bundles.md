@@ -89,7 +89,7 @@ targets:
    - 可选新建 Variables：`ALIBABA_CLOUD_REGION`（默认 `cn-hangzhou`）。
    - CI 冒烟测试只会调用只读接口（`sts GetCallerIdentity`、`ecs DescribeRegions` 以及 MCP 下的只读工具）。
 3. **触发构建**：
-   - 修改 `build.yaml` 并 push 到 `master` → 自动构建并上传 Artifacts。
+   - 修改 `build.yaml` 并 push 到 `master` → 自动构建并上传 Linux/Windows Artifacts（macOS 由独立的 `build-macos` 工作流单独构建，互不影响；打 `v*` 标签时两个工作流都会把产物传到同一个 GitHub Release）。
    - 每天 UTC 20:00（北京时间 04:00）定时检查官方 `aliyun/aliyun-openapi-meta` 是否有更新，有更新则自动 merge 并重新构建。
    - **Actions → build-and-release-bundles → Run workflow**：可手动勾选同步上游、填写 `release_tag`。
    - 推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）或在手动触发时填写 `release_tag`：自动创建/更新 GitHub Release 并上传全部压缩包与 `SHA256SUMS.txt`。
