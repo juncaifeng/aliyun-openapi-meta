@@ -72,7 +72,7 @@ jobs:
             exit 1
           fi
 
-  # 2. 单元测试与静态检查
+  # 2. 单元测试与集成测试
   test:
     runs-on: ubuntu-latest
     steps:
@@ -83,9 +83,10 @@ jobs:
         run: |
           if [ -f Cargo.lock ]; then cargo test --workspace --locked; else cargo test --workspace; fi
 
-  # 3. 各平台只编译一次通用 runtime-bin 与 packager
+  # 3A. 核心平台编译（Linux / Windows），强保证产出
   compile:
     needs: [sync, test]
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -98,10 +99,6 @@ jobs:
             platform: windows-amd64
             triple: x86_64-pc-windows-msvc
             ext: ".exe"
-          - os: macos-latest
-            platform: macos-arm64
-            triple: aarch64-apple-darwin
-            ext: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +109,7 @@ jobs:
       - name: Build runtime and packager
         run: cargo build --release --target ${{ matrix.triple }} -p runtime-bin -p packager
 
-      - name: Stage binaries into tar.gz (preserve unix executable permissions)
+      - name: Stage binaries into tar.gz
         shell: bash
         run: |
           set -e
@@ -127,9 +124,39 @@ jobs:
           path: runtime-${{ matrix.platform }}.tar.gz
           retention-days: 7
 
+  # 3B. macOS 编译独立运行（GitHub 免费 macOS runner 偶发排队，设置超时，不阻塞 Linux/Windows 主产物）
+  compile-macos:
+    needs: [sync, test]
+    timeout-minutes: 15
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build runtime and packager
+        run: cargo build --release --target aarch64-apple-darwin -p runtime-bin -p packager
+
+      - name: Stage binaries into tar.gz
+        run: |
+          set -e
+          mkdir -p stage/macos-arm64
+          cp target/aarch64-apple-darwin/release/runtime-bin stage/macos-arm64/runtime-bin
+          cp target/aarch64-apple-darwin/release/packager stage/macos-arm64/packager
+          tar -czf runtime-macos-arm64.tar.gz -C stage/macos-arm64 runtime-bin packager
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-macos-arm64
+          path: runtime-macos-arm64.tar.gz
+          retention-days: 7
+
   # 4. 根据 build.yaml 打包所有 target 的单文件产物
   package:
-    needs: [sync, compile]
+    needs: [sync, compile, compile-macos]
+    if: ${{ always() && needs.compile.result == 'success' && needs.sync.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -137,14 +164,21 @@ jobs:
         with:
           pattern: runtime-*
           path: ./downloaded-runtimes
+          continue-on-error: true
 
       - name: Unpack runtimes and pack bundles
         run: |
           set -e
           mkdir -p runtimes
           for plat in linux-amd64 windows-amd64 macos-arm64; do
-            mkdir -p "runtimes/$plat"
-            tar -xzf "downloaded-runtimes/runtime-$plat/runtime-$plat.tar.gz" -C "runtimes/$plat"
+            pkg="downloaded-runtimes/runtime-$plat/runtime-$plat.tar.gz"
+            if [ -f "$pkg" ]; then
+              mkdir -p "runtimes/$plat"
+              tar -xzf "$pkg" -C "runtimes/$plat"
+            else
+              echo "::warning::未找到平台 $plat 的预编译包（若 macOS 排队超时会跳过该平台），本轮跳过该平台产物。"
+              echo "- 跳过平台: \`$plat\`（预编译包未产出）" >> "$GITHUB_STEP_SUMMARY"
+            fi
           done
           chmod +x runtimes/linux-amd64/runtime-bin runtimes/linux-amd64/packager
 
@@ -152,9 +186,11 @@ jobs:
             --config build.yaml \
             --meta-root . \
             --runtimes ./runtimes \
-            --out ./dist
+            --out ./dist \
+            --allow-missing-platforms
 
           ls -lh ./dist
+          cat dist/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -174,6 +210,7 @@ jobs:
 
       - name: Extract smoke binaries
         run: |
+          set -e
           mkdir -p smoke-bin
           tar -xzf dist/aliyun-mini-cli-linux-amd64.tar.gz -C smoke-bin
           tar -xzf dist/aliyun-mini-mcp-linux-amd64.tar.gz -C smoke-bin
@@ -196,6 +233,7 @@ jobs:
             exit 0
           fi
           export ALIBABA_CLOUD_REGION="${ALIBABA_CLOUD_REGION:-cn-hangzhou}"
+          export PYTHONIOENCODING=utf-8
 
           echo "=== 1. 测试 CLI sts get-caller-identity ==="
           ./smoke-bin/aliyun-mini-cli sts get-caller-identity
