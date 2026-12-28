@@ -1,0 +1,16 @@
+[package]
+name = "packager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+meta-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+tar.workspace = true
+flate2.workspace = true
+zip.workspace = true
+sha2.workspace = true
+anyhow.workspace = true

@@ -1,0 +1,63 @@
+# 打包清单：声明需要把哪些 meta 打包成 CLI 或 MCP。
+# 修改本文件并推送到 GitHub，或手动触发 GitHub Actions，即可自动构建并上传产物。
+version: 1
+
+defaults:
+  language: zh          # 命令帮助与 MCP 工具描述语言：zh 或 en
+  mcp_readonly: false   # MCP 是否默认只读（可在单个 target 的 mcp.readonly 中覆盖）
+
+targets:
+  # 1. 精简运维 CLI：包含 STS、ECS 常用接口、百炼常见接口
+  - name: aliyun-mini-cli
+    type: cli
+    platforms: [linux-amd64, windows-amd64, macos-arm64]
+    products:
+      sts: {}
+      ecs:
+        apis:
+          - DescribeRegions
+          - DescribeZones
+          - DescribeInstances
+          - DescribeInstanceAttribute
+          - DescribeSecurityGroups
+          - DescribeSecurityGroupAttribute
+          - DescribeDisks
+          - DescribeImages
+          - DescribeSnapshots
+          - StartInstance
+          - StopInstance
+          - RebootInstance
+      bailian:
+        version: "2023-12-29"
+        apis:
+          - Retrieve
+          - ListIndices
+          - GetPromptTemplate
+          - ListPromptTemplates
+
+  # 2. 白名单只读 MCP：白名单内 API 直接平铺成独立工具
+  - name: aliyun-mini-mcp
+    type: mcp
+    platforms: [linux-amd64, windows-amd64, macos-arm64]
+    mcp:
+      readonly: true                # 强制只读（非只读接口会在打包时被过滤并打印日志）
+      include_region_param: true    # 每个工具自动注入可选参数 region
+      max_output_kb: 64             # 单次返回最大 64KB，防止撑爆模型上下文
+      language: zh
+    products:
+      sts:
+        apis: [GetCallerIdentity]
+      ecs:
+        apis:
+          - DescribeRegions
+          - DescribeZones
+          - DescribeInstances
+          - DescribeInstanceAttribute
+          - DescribeSecurityGroups
+          - DescribeDisks
+          - DescribeImages
+      bailian:
+        version: "2023-12-29"
+        apis:
+          - Retrieve
+          - ListIndices

@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/meta-core",
+    "crates/runtime-bin",
+    "crates/packager",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/juncaifeng/aliyun-openapi-meta"
+
+[workspace.dependencies]
+meta-core = { path = "crates/meta-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+clap = { version = "4", features = ["derive", "string"] }
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+zstd = "0.14"
+tar = "0.4"
+flate2 = "1"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+anyhow = "1"
