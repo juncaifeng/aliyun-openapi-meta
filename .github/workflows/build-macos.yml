@@ -63,5 +63,11 @@ jobs:
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "按 build.yaml 自动打包生成的阿里云 CLI / MCP 单文件产物。"
           fi
-          gh release upload "$TAG_NAME" dist/* --clobber
+          # 合并远端已有的 SHA256SUMS.txt，保证多流水线并发补充时哈希文件包含全部平台产物
+          touch dist/SHA256SUMS.remote.txt
+          gh release download "$TAG_NAME" -p "SHA256SUMS.txt" -O dist/SHA256SUMS.remote.txt --clobber 2>/dev/null || true
+          cat dist/SHA256SUMS.txt dist/SHA256SUMS.remote.txt | awk 'NF>=2 {h[$NF]=$1} END {for (k in h) printf "%s  %s\n", h[k], k}' | sort -k2 > dist/SHA256SUMS.merged.txt
+          mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
+          rm -f dist/SHA256SUMS.remote.txt
+          gh release upload "$TAG_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
           echo "已补充 macOS 产物到 Release: $TAG_NAME"
