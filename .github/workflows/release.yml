@@ -16,7 +16,6 @@ on:
         type: boolean
         default: true
   schedule:
-    # 每天北京时间 04:00 (UTC 20:00) 检查上游元数据更新
     - cron: "0 20 * * *"
   push:
     branches: [master, main]
@@ -81,7 +80,6 @@ jobs:
         run: |
           if [ -f Cargo.lock ]; then cargo test --workspace --locked; else cargo test --workspace; fi
 
-  # Linux / Windows 核心平台编译（macOS 由独立的 build-macos.yml 流水线构建，互不阻塞）
   compile:
     needs: [sync, test]
     timeout-minutes: 20
@@ -135,28 +133,17 @@ jobs:
       - name: Unpack runtimes and pack bundles
         run: |
           set -e
-          # download-artifact pattern 为正则匹配，这里按目录直接整理更稳妥
-          ls -la downloaded-runtimes || true
           mkdir -p runtimes/linux-amd64 runtimes/windows-amd64
           tar -xzf downloaded-runtimes/runtime-linux-amd64/runtime-linux-amd64.tar.gz -C runtimes/linux-amd64
           tar -xzf downloaded-runtimes/runtime-windows-amd64/runtime-windows-amd64.tar.gz -C runtimes/windows-amd64
           chmod +x runtimes/linux-amd64/runtime-bin runtimes/linux-amd64/packager
 
-          # 生成仅包含 linux-amd64 与 windows-amd64 的临时清单，交给 packager 严格打包
-          python3 - <<'PY'
-          import yaml
-          cfg = yaml.safe_load(open("build.yaml", encoding="utf-8"))
-          keep = {"linux-amd64", "windows-amd64"}
-          for t in cfg["targets"]:
-              t["platforms"] = [p for p in t.get("platforms", ["linux-amd64", "windows-amd64"]) if p in keep]
-          yaml.safe_dump(cfg, open("build.core.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
-          PY
-
           ./runtimes/linux-amd64/packager build \
-            --config build.core.yaml \
+            --config build.yaml \
             --meta-root . \
             --runtimes ./runtimes \
-            --out ./dist
+            --out ./dist \
+            --platforms linux-amd64,windows-amd64
 
           ls -lh ./dist
 
@@ -255,6 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: bundles
@@ -262,6 +250,7 @@ jobs:
       - name: Upload assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
         run: |
           set -e

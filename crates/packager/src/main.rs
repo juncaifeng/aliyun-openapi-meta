@@ -39,6 +39,9 @@ enum Cmd {
         /// 只打包指定名称的 target
         #[arg(long)]
         only_target: Option<String>,
+        /// 只打包指定平台（逗号分隔，如 linux-amd64,windows-amd64 或 macos-arm64）
+        #[arg(long, value_delimiter = ',')]
+        platforms: Option<Vec<String>>,
         /// 如果某个平台预编译 runtime 不存在则跳过（本地调试时有用）
         #[arg(long)]
         allow_missing_platforms: bool,
@@ -49,18 +52,15 @@ fn find_runtime_binary(runtimes_dir: &Path, platform: &str) -> Option<PathBuf> {
     let is_win = platform.starts_with("windows");
     let exe_name = if is_win { "runtime-bin.exe" } else { "runtime-bin" };
 
-    // 1. <runtimes>/<platform>/runtime-bin[.exe]
     let p1 = runtimes_dir.join(platform).join(exe_name);
     if p1.is_file() {
         return Some(p1);
     }
-    // 2. <runtimes>/<platform>/aliyun-runtime[.exe]
     let alt = if is_win { "aliyun-runtime.exe" } else { "aliyun-runtime" };
     let p2 = runtimes_dir.join(platform).join(alt);
     if p2.is_file() {
         return Some(p2);
     }
-    // 3. <runtimes>/runtime-bin-<platform>[.exe]
     let p3 = runtimes_dir.join(if is_win {
         format!("runtime-bin-{platform}.exe")
     } else {
@@ -110,12 +110,14 @@ fn sha256_hex_file(path: &Path) -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_build(
     config_path: &Path,
     meta_root: &Path,
     runtimes_dir: &Path,
     out_dir: &Path,
     only_target: Option<&str>,
+    platform_filter: Option<&[String]>,
     allow_missing_platforms: bool,
 ) -> Result<()> {
     let cfg = BuildConfig::from_path(config_path)?;
@@ -142,25 +144,38 @@ fn run_build(
             println!("{l}");
         }
 
-        let platforms = if target.platforms.is_empty() {
+        let target_plats = if target.platforms.is_empty() {
             default_platforms.clone()
         } else {
             target.platforms.clone()
         };
+        let platforms: Vec<String> = match platform_filter {
+            Some(filter) => target_plats
+                .into_iter()
+                .filter(|p| filter.iter().any(|f| f.eq_ignore_ascii_case(p)))
+                .collect(),
+            None => target_plats,
+        };
+        if platforms.is_empty() {
+            println!("  该平台过滤后无需打包的平台，跳过。");
+            continue;
+        }
 
         for plat in &platforms {
             let bin_path = match find_runtime_binary(runtimes_dir, plat) {
                 Some(p) => p,
                 None => {
                     if allow_missing_platforms {
-                        println!("  [跳过] 未找到平台 '{}' 的预编译 runtime（allow_missing_platforms=true）", plat);
+                        println!("  [跳过] 未找到平台 '{}' 的预编译 runtime", plat);
                         continue;
                     }
                     return Err(anyhow!(
-                        "未找到平台 '{}' 的预编译 runtime（期望路径: {}）。
-提示：如果只想本地测试当前平台，可加 --allow-missing-platforms",
+                        "未找到平台 '{}' 的预编译 runtime（期望路径: {}）",
                         plat,
-                        runtimes_dir.join(plat).join(if plat.starts_with("windows") { "runtime-bin.exe" } else { "runtime-bin" }).display()
+                        runtimes_dir
+                            .join(plat)
+                            .join(if plat.starts_with("windows") { "runtime-bin.exe" } else { "runtime-bin" })
+                            .display()
                     ));
                 }
             };
@@ -168,8 +183,12 @@ fn run_build(
             let raw = fs::read(&bin_path)?;
             let combined = append_payload_to_binary(&raw, &payload)?;
 
-            // 验证拼接后能正确解析
-            let tmp_check = out_dir.join(format!(".verify-{}-{}{}", target.name, plat, if plat.starts_with("windows") { ".exe" } else { "" }));
+            let tmp_check = out_dir.join(format!(
+                ".verify-{}-{}{}",
+                target.name,
+                plat,
+                if plat.starts_with("windows") { ".exe" } else { "" }
+            ));
             fs::write(&tmp_check, &combined)?;
             let verified = read_from_path(&tmp_check)?;
             fs::remove_file(&tmp_check)?;
@@ -211,10 +230,8 @@ fn run_build(
         .iter()
         .map(|(k, v)| format!("{v}  {k}"))
         .collect::<Vec<_>>()
-        .join("
-")
-        + "
-";
+        .join("\n")
+        + "\n";
     fs::write(out_dir.join("SHA256SUMS.txt"), sums_content)?;
     println!("==> 打包完成，共 {} 个压缩包，SHA256SUMS.txt 已生成", artifacts.len());
     Ok(())
@@ -260,6 +277,7 @@ fn main() -> Result<()> {
             runtimes,
             out,
             only_target,
+            platforms,
             allow_missing_platforms,
         } => {
             run_build(
@@ -268,6 +286,7 @@ fn main() -> Result<()> {
                 &runtimes,
                 &out,
                 only_target.as_deref(),
+                platforms.as_deref(),
                 allow_missing_platforms,
             )?;
         }
