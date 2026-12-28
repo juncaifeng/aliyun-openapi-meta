@@ -1,0 +1,74 @@
+name: build-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "可选：把 macOS 产物补充到指定 GitHub Release 标签（如 v0.1.0）"
+        type: string
+        default: ""
+  schedule:
+    # 每天北京时间 05:30 (UTC 21:30) 独立构建一次最新元数据的 macOS 包
+    - cron: "30 21 * * *"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build runtime and packager (macOS arm64)
+        run: cargo build --release --target aarch64-apple-darwin -p runtime-bin -p packager
+
+      - name: Pack macOS bundles
+        run: |
+          set -e
+          mkdir -p runtimes/macos-arm64
+          cp target/aarch64-apple-darwin/release/runtime-bin runtimes/macos-arm64/runtime-bin
+          cp target/aarch64-apple-darwin/release/packager runtimes/macos-arm64/packager
+
+          python3 - <<'PY'
+          import yaml
+          cfg = yaml.safe_load(open("build.yaml", encoding="utf-8"))
+          for t in cfg["targets"]:
+              t["platforms"] = ["macos-arm64"]
+          yaml.safe_dump(cfg, open("build.macos.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+          PY
+
+          ./runtimes/macos-arm64/packager build \
+            --config build.macos.yaml \
+            --meta-root . \
+            --runtimes ./runtimes \
+            --out ./dist
+
+          ls -lh ./dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundles-macos
+          path: dist/*
+          retention-days: 14
+
+      - name: Append macOS assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+        run: |
+          set -e
+          if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "按 build.yaml 自动打包生成的阿里云 CLI / MCP 单文件产物。"
+          fi
+          gh release upload "$TAG_NAME" dist/* --clobber
+          echo "已补充 macOS 产物到 Release: $TAG_NAME"

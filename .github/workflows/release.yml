@@ -27,7 +27,6 @@ permissions:
   contents: write
 
 jobs:
-  # 1. 同步上游元数据（job 本身不 skip，只在 step 内判断是否执行，避免下游 needs 链被跳过）
   sync:
     runs-on: ubuntu-latest
     outputs:
@@ -72,7 +71,6 @@ jobs:
             exit 1
           fi
 
-  # 2. 单元测试与集成测试
   test:
     runs-on: ubuntu-latest
     steps:
@@ -83,7 +81,7 @@ jobs:
         run: |
           if [ -f Cargo.lock ]; then cargo test --workspace --locked; else cargo test --workspace; fi
 
-  # 3A. 核心平台编译（Linux / Windows），强保证产出
+  # Linux / Windows 核心平台编译（macOS 由独立的 build-macos.yml 流水线构建，互不阻塞）
   compile:
     needs: [sync, test]
     timeout-minutes: 20
@@ -124,39 +122,8 @@ jobs:
           path: runtime-${{ matrix.platform }}.tar.gz
           retention-days: 7
 
-  # 3B. macOS 编译独立运行（GitHub 免费 macOS runner 偶发排队，设置超时，不阻塞 Linux/Windows 主产物）
-  compile-macos:
-    needs: [sync, test]
-    timeout-minutes: 15
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-      - name: Build runtime and packager
-        run: cargo build --release --target aarch64-apple-darwin -p runtime-bin -p packager
-
-      - name: Stage binaries into tar.gz
-        run: |
-          set -e
-          mkdir -p stage/macos-arm64
-          cp target/aarch64-apple-darwin/release/runtime-bin stage/macos-arm64/runtime-bin
-          cp target/aarch64-apple-darwin/release/packager stage/macos-arm64/packager
-          tar -czf runtime-macos-arm64.tar.gz -C stage/macos-arm64 runtime-bin packager
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: runtime-macos-arm64
-          path: runtime-macos-arm64.tar.gz
-          retention-days: 7
-
-  # 4. 根据 build.yaml 打包所有 target 的单文件产物
   package:
-    needs: [sync, compile, compile-macos]
-    if: ${{ always() && needs.compile.result == 'success' && needs.sync.result == 'success' }}
+    needs: [sync, compile]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -164,33 +131,34 @@ jobs:
         with:
           pattern: runtime-*
           path: ./downloaded-runtimes
-          continue-on-error: true
 
       - name: Unpack runtimes and pack bundles
         run: |
           set -e
-          mkdir -p runtimes
-          for plat in linux-amd64 windows-amd64 macos-arm64; do
-            pkg="downloaded-runtimes/runtime-$plat/runtime-$plat.tar.gz"
-            if [ -f "$pkg" ]; then
-              mkdir -p "runtimes/$plat"
-              tar -xzf "$pkg" -C "runtimes/$plat"
-            else
-              echo "::warning::未找到平台 $plat 的预编译包（若 macOS 排队超时会跳过该平台），本轮跳过该平台产物。"
-              echo "- 跳过平台: \`$plat\`（预编译包未产出）" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
+          # download-artifact pattern 为正则匹配，这里按目录直接整理更稳妥
+          ls -la downloaded-runtimes || true
+          mkdir -p runtimes/linux-amd64 runtimes/windows-amd64
+          tar -xzf downloaded-runtimes/runtime-linux-amd64/runtime-linux-amd64.tar.gz -C runtimes/linux-amd64
+          tar -xzf downloaded-runtimes/runtime-windows-amd64/runtime-windows-amd64.tar.gz -C runtimes/windows-amd64
           chmod +x runtimes/linux-amd64/runtime-bin runtimes/linux-amd64/packager
 
+          # 生成仅包含 linux-amd64 与 windows-amd64 的临时清单，交给 packager 严格打包
+          python3 - <<'PY'
+          import yaml
+          cfg = yaml.safe_load(open("build.yaml", encoding="utf-8"))
+          keep = {"linux-amd64", "windows-amd64"}
+          for t in cfg["targets"]:
+              t["platforms"] = [p for p in t.get("platforms", ["linux-amd64", "windows-amd64"]) if p in keep]
+          yaml.safe_dump(cfg, open("build.core.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+          PY
+
           ./runtimes/linux-amd64/packager build \
-            --config build.yaml \
+            --config build.core.yaml \
             --meta-root . \
             --runtimes ./runtimes \
-            --out ./dist \
-            --allow-missing-platforms
+            --out ./dist
 
           ls -lh ./dist
-          cat dist/SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -198,7 +166,6 @@ jobs:
           path: dist/*
           retention-days: 14
 
-  # 5. 可选真实云接口冒烟测试（仅在配置了 Secrets 时执行）
   smoke:
     needs: package
     runs-on: ubuntu-latest
@@ -283,7 +250,6 @@ jobs:
           print("MCP smoke test passed!")
           PY
 
-  # 6. 发布到 GitHub Release（打 v* tag 或手动指定 release_tag 时）
   release:
     needs: [package, smoke]
     runs-on: ubuntu-latest
@@ -303,7 +269,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           cd ..
           if ! gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "按 build.yaml 自动打包生成的阿里云 CLI / MCP 单文件产物。" --latest
+            gh release create "$TAG_NAME" --title "$TAG_NAME" --notes "按 build.yaml 自动打包生成的阿里云 CLI / MCP 单文件产物（Linux / Windows；macOS 由 build-macos 流水线补充）。"
           fi
           gh release upload "$TAG_NAME" dist/* --clobber
           echo "已发布到 Release: $TAG_NAME"
