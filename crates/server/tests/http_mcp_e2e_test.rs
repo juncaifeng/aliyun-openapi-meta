@@ -1,5 +1,5 @@
 use aliyun_server::build_app;
-use aliyun_server::config::{ProductRule, ProfileConfig, ServerConfig};
+use aliyun_server::config::{CredentialEntry, CredentialKind, ProductRule, ProfileConfig, ServerConfig};
 use aliyun_server::state::AppState;
 use meta_core::provider::MetaStore;
 use serde_json::{Value, json};
@@ -49,6 +49,15 @@ async fn http_mcp_auth_hot_reload_and_observability() {
     };
 
     let mut cfg = ServerConfig::default();
+    cfg.credentials.push(CredentialEntry {
+        id: "offline-fake".into(),
+        name: "离线假凭证".into(),
+        kind: CredentialKind::AkSk,
+        access_key_id: Some("LTAI_OFFLINE_TEST_KEY".into()),
+        access_key_secret: Some("offline_fake_secret_for_param_check".into()),
+        security_token: None,
+        profile_name: None,
+    });
     cfg.admin_token = Some(ADMIN_TOK.into());
     cfg.mcp_auth_token = Some(MCP_TOK.into());
     cfg.profiles = vec![profile];
@@ -96,7 +105,6 @@ async fn http_mcp_auth_hot_reload_and_observability() {
     let body_text = init_resp.text().await.unwrap();
     let init_json = parse_mcp_response(&body_text, &ct);
     assert!(init_json["result"]["serverInfo"].is_object(), "init_json: {init_json}");
-    eprintln!("DEBUG init headers session_id={session_id:?} ct={ct} body={body_text}");
 
     let make_mcp_req = |body: Value| {
         let mut rb = client
@@ -110,12 +118,11 @@ async fn http_mcp_auth_hot_reload_and_observability() {
     };
 
     let n = make_mcp_req(json!({"jsonrpc":"2.0","method":"notifications/initialized"})).send().await.unwrap();
-    eprintln!("DEBUG initialized status={} body={}", n.status(), n.text().await.unwrap_or_default());
+    assert!(n.status() == 202 || n.status() == 200, "initialized status: {}", n.status());
 
     let tl_resp = make_mcp_req(json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})).send().await.unwrap();
     let tl_ct = tl_resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let tl_text = tl_resp.text().await.unwrap();
-    eprintln!("DEBUG tools/list ct={tl_ct} body={tl_text}");
     let tl_json = parse_mcp_response(&tl_text, &tl_ct);
     let tools = tl_json["result"]["tools"].as_array().unwrap().clone();
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
@@ -173,7 +180,7 @@ async fn http_mcp_auth_hot_reload_and_observability() {
     let dbg = client.post(format!("{base}/api/debug/invoke"))
         .header("Authorization", format!("Bearer {ADMIN_TOK}"))
         .json(&json!({
-            "product": "sts", "api": "AssumeRole", "params": {"AccessKeySecret": "SHOULD_BE_REDACTED"}
+            "product": "sts", "api": "AssumeRole", "credential_id": "offline-fake", "params": {"AccessKeySecret": "SHOULD_BE_REDACTED"}
         }))
         .send().await.unwrap();
     let dbg_j: Value = dbg.json().await.unwrap();
