@@ -24,7 +24,7 @@
       "example": "cve",
       "help_en": "The vulnerability type. Valid values:\ncve: system vulnerability\nsca: application vulnerability",
       "help_zh": "漏洞类型。取值包括：\ncve：系统漏洞\nsca：应用漏洞",
-      "importance_score": 1.0,
+      "importance_score": 0.875,
       "location": "query",
       "name": "type",
       "options": [
@@ -38,7 +38,7 @@
       "example": "d15df12472809c1c3b158606c0f1****",
       "help_en": "The UUIDs of images. Separate multiple UUIDs with commas (,)",
       "help_zh": "镜像的UUID。多个UUID使用半角逗号（,）分隔",
-      "importance_score": 1.0,
+      "importance_score": 0.125,
       "location": "query",
       "name": "uuids",
       "options": [
@@ -78,7 +78,7 @@
       "example": "1",
       "help_en": "The fix status of the vulnerability. Valid values:\n1: Unfixed.\n4: Being fixed.\n7: Fixed",
       "help_zh": "漏洞的修复状态。取值：\n1：未修复\n4：修复中\n7：修复成功",
-      "importance_score": 1.0,
+      "importance_score": 0.125,
       "location": "query",
       "name": "status_list",
       "options": [
@@ -118,7 +118,7 @@
       "example": "1",
       "help_en": "The page number of the current page in a paging query. The value starts from 1. Default value: 1",
       "help_zh": "分页查询时，显示的当前页的页码。起始值为1，默认值为1",
-      "importance_score": 1.0,
+      "importance_score": 0.125,
       "location": "query",
       "name": "current_page",
       "options": [
@@ -132,7 +132,7 @@
       "example": "20",
       "help_en": "The maximum number of entries per page in a paging query. Default value: 20",
       "help_zh": "分页查询时，显示每页数据的最大条数。默认值为20",
-      "importance_score": 1.0,
+      "importance_score": 0.125,
       "location": "query",
       "name": "page_size",
       "options": [

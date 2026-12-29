@@ -31,7 +31,7 @@
   "parameters": [
     {
       "example": "api-cu07jj6m1hkokaus***",
-      "help_en": "The attached resource ID",
+      "help_en": "The ID of the attached resource",
       "help_zh": "挂载资源ID",
       "importance_score": 1.0,
       "location": "body",

@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun polardbx DescribeOpenSearchTopology --region cn-hangzhou --RegionId 'cn-hangzhou' --DBInstanceName 'pxsp-*********'",
+  "camel_example": "aliyun polardbx DescribeOpenSearchTopology --region cn-hangzhou --RegionId 'cn-hangzhou' --DBInstanceName 'pxs-bjr1a2b3c4d5e6'",
   "cmd_full_name": "polardbx describe-open-search-topology",
   "cmd_name": "describe-open-search-topology",
   "deprecated": false,
   "description_en": "Queries the node topology of a PolarDB-X Search cluster",
   "description_zh": "查询PolarDBX Search集群节点拓扑",
-  "kebab_example": "aliyun polardbx describe-open-search-topology --biz-region-id cn-hangzhou --db-instance-name 'pxsp-*********' --region cn-hangzhou",
+  "kebab_example": "aliyun polardbx describe-open-search-topology --biz-region-id cn-hangzhou --db-instance-name pxs-bjr1a2b3c4d5e6 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": false,
   "name": "DescribeOpenSearchTopology",
@@ -21,10 +21,9 @@
   },
   "parameters": [
     {
-      "example": "cn-hangzhou",
-      "help_en": "The region ID",
-      "help_zh": "地域ID",
-      "importance_score": 1.0,
+      "example": "cn-beijing",
+      "help_en": "The region ID of the Search instance",
+      "help_zh": "Search 实例所在的地域 ID",
       "location": "query",
       "name": "region_id",
       "options": [
@@ -35,10 +34,9 @@
       "type": "string"
     },
     {
-      "example": "pxsp-*********",
-      "help_en": "The instance ID",
-      "help_zh": "实例ID",
-      "importance_score": 1.0,
+      "example": "pxs-bjr1a2b3c4d5e6",
+      "help_en": "The ID of the Search instance",
+      "help_zh": "Search 实例 ID",
       "location": "query",
       "name": "db_instance_name",
       "options": [
@@ -46,6 +44,32 @@
       ],
       "raw_name": "DBInstanceName",
       "required": true,
+      "type": "string"
+    },
+    {
+      "example": "2026-10-26T01:00:00Z",
+      "help_en": "The start time for the historical topology query. Specify this parameter together with EndTime, and ensure it is earlier than EndTime. Use UTC time in the yyyy-MM-ddTHH:mm:ssZ format. Seconds can be omitted",
+      "help_zh": "历史拓扑查询的开始时间。请与 EndTime 同时传入，且早于 EndTime。使用 UTC 时间，格式为 yyyy-MM-ddTHH:mm:ssZ，秒可省略",
+      "location": "query",
+      "name": "start_time",
+      "options": [
+        "--start-time"
+      ],
+      "raw_name": "StartTime",
+      "required": false,
+      "type": "string"
+    },
+    {
+      "example": "2026-10-26T02:00:00Z",
+      "help_en": "The end time for the historical topology query. Specify this parameter together with StartTime, and ensure it is later than StartTime. Use UTC time in the yyyy-MM-ddTHH:mm:ssZ format. Seconds can be omitted",
+      "help_zh": "历史拓扑查询的结束时间。请与 StartTime 同时传入，且晚于 StartTime。使用 UTC 时间，格式为 yyyy-MM-ddTHH:mm:ssZ，秒可省略",
+      "location": "query",
+      "name": "end_time",
+      "options": [
+        "--end-time"
+      ],
+      "raw_name": "EndTime",
+      "required": false,
       "type": "string"
     }
   ],
@@ -60,7 +84,7 @@
         "properties": {
           "AccessDeniedDetail": {
             "backendName": "accessDeniedDetail",
-            "description_en": "The access denial details",
+            "description_en": "The details of the access denial",
             "description_zh": "无权限访问详情",
             "properties": {
               "AuthAction": {
@@ -72,36 +96,36 @@
               },
               "AuthPrincipalDisplayName": {
                 "backendName": "AuthPrincipalDisplayName",
-                "description_en": "The name of the authentication principal",
+                "description_en": "The display name of the authentication principal",
                 "description_zh": "鉴权主体名称",
                 "example": "示例 RAM 用户",
                 "type": "string"
               },
               "AuthPrincipalOwnerId": {
                 "backendName": "AuthPrincipalOwnerId",
-                "description_en": "The OwnerId of the authentication principal",
+                "description_en": "The owner ID of the authentication principal",
                 "description_zh": "鉴权主体OwnerId",
                 "example": "111",
                 "type": "string"
               },
               "AuthPrincipalType": {
                 "backendName": "AuthPrincipalType",
-                "description_en": "The description as above",
+                "description_en": "The type of the authentication principal",
                 "description_zh": "说明如上",
                 "example": "222",
                 "type": "string"
               },
               "EncodedDiagnosticMessage": {
                 "backendName": "EncodedDiagnosticMessage",
-                "description_en": "The diagnostic information",
+                "description_en": "The diagnostic message",
                 "description_zh": "诊断信息",
                 "example": "AQEAAAAAaKPfwjY0MzMyODRGLUZCQkQtNTA1RS04MUUxLTc5NTkzODk2MUIzMg==",
                 "type": "string"
               },
               "NoPermissionType": {
                 "backendName": "NoPermissionType",
-                "description_en": "NoPermissionType",
-                "description_zh": "NoPermissionType",
+                "description_en": "The type of the cause for insufficient permissions",
+                "description_zh": "权限不足的原因类型",
                 "example": "ImplicitDeny",
                 "type": "string"
               },
@@ -121,70 +145,111 @@
             "description_zh": "数据结构体",
             "nullToEmpty": false,
             "properties": {
-              "Nodes": {
-                "backendName": "nodes",
-                "description_en": "The node IDs",
-                "description_zh": "节点ID",
-                "itemName": "OpenSearchNode",
+              "HistoryNodes": {
+                "backendName": "historyNodes",
+                "description_en": "The list of nodes that existed within the queried time range. This list includes only the node ID, role, and zone",
+                "description_zh": "查询时间段内存在过的节点列表，仅包含节点标识、角色和可用区",
+                "itemName": "OpenSearchHistoryNode",
                 "items": {
-                  "description_en": "The node IDs",
-                  "description_zh": "节点ID",
                   "properties": {
                     "AvailabilityZone": {
                       "backendName": "availabilityZone",
-                      "description_en": "The zone",
-                      "description_zh": "可用区",
-                      "example": "t1222576965886205",
+                      "description_en": "The zone ID of the historical node",
+                      "description_zh": "历史节点所在的可用区 ID",
+                      "example": "cn-beijing-f",
+                      "type": "string"
+                    },
+                    "NodeId": {
+                      "backendName": "nodeId",
+                      "description_en": "The logical ID of the historical node. The same node uses the same ID in both the current node list and the historical node list",
+                      "description_zh": "历史节点的逻辑 ID。同一节点在当前节点列表和历史节点列表中使用相同的 ID",
+                      "example": "pxs-os-s-0a1b2c3d4e",
+                      "type": "string"
+                    },
+                    "Role": {
+                      "backendName": "role",
+                      "description_en": "The role of the historical node. A value of data indicates a data node, master indicates a master node, and dashboard indicates a dashboard node",
+                      "description_zh": "历史节点的角色。data 表示数据节点，master 表示主节点，dashboard 表示控制面板节点",
+                      "example": "data",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "Nodes": {
+                "backendName": "nodes",
+                "description_en": "The list of current nodes",
+                "description_zh": "当前节点列表",
+                "itemName": "OpenSearchNode",
+                "items": {
+                  "description_en": "The information about a current node",
+                  "description_zh": "当前节点的信息",
+                  "properties": {
+                    "AvailabilityZone": {
+                      "backendName": "availabilityZone",
+                      "description_en": "The zone ID of the node",
+                      "description_zh": "节点所在的可用区 ID",
+                      "example": "cn-beijing-f",
                       "type": "string"
                     },
                     "Cpu": {
                       "backendName": "cpu",
-                      "description_en": "The total number of CPU cores in the cluster",
-                      "description_zh": "集群总 CPU，单位：核数",
+                      "description_en": "The number of CPU cores of the node",
+                      "description_zh": "节点的 CPU 核数",
                       "example": "4",
                       "format": "int32",
                       "type": "integer"
                     },
                     "Host": {
                       "backendName": "host",
-                      "description_en": "The origin domain name that you configured in the DCDN console, including IPv4 addresses, IPv6 addresses, regular domain names, and OSS domain names",
-                      "description_zh": "您在DCDN控制台上配置的源站域名，包括IPv4地址、IPv6地址、普通域名、OSS域名",
-                      "example": "https://secnet-defense-vastip.oss-cn-hangzhou.aliyuncs.com",
+                      "description_en": "The host address of the node",
+                      "description_zh": "节点的主机地址",
+                      "example": "192.0.2.10",
                       "type": "string"
                     },
                     "IsLeader": {
                       "backendName": "isLeader",
-                      "description_en": "Indicates whether the current node is the primary node",
+                      "description_en": "Indicates whether the current node is the leader node",
                       "description_zh": "当前节点是否为主节点",
                       "type": "boolean"
                     },
                     "MemoryGB": {
                       "backendName": "memoryGB",
-                      "description_en": "The configured memory size",
-                      "description_zh": "设置的内存数量",
-                      "example": "32",
+                      "description_en": "The memory capacity of the node, in GB",
+                      "description_zh": "节点内存容量，单位为 GB",
+                      "example": "16",
                       "format": "int32",
                       "type": "integer"
                     },
                     "NodeId": {
                       "backendName": "nodeId",
-                      "description_en": "The node ID",
-                      "description_zh": "节点id",
-                      "example": "pxc-c-jf0pivh2dt",
+                      "description_en": "The logical ID of the node",
+                      "description_zh": "节点的逻辑 ID",
+                      "example": "pxs-os-s-0a1b2c3d4e",
+                      "type": "string"
+                    },
+                    "PhyInstanceName": {
+                      "backendName": "phyInstanceName",
+                      "description_en": "The name of the physical sub-instance to which the data node belongs. This parameter is returned only when the mapping between the data node and the sub-instance can be determined",
+                      "description_zh": "数据节点所属的物理子实例名称。仅当可以确定数据节点与子实例的对应关系时返回",
+                      "example": "pxs-bjr1a2b3c4d5e6-s",
+                      "required": false,
                       "type": "string"
                     },
                     "Role": {
                       "backendName": "role",
-                      "description_en": "The role of a node in the three-node RDS architecture. Valid values:\n\nleader: primary node\nfollower: secondary node\nlogger: logger node",
-                      "description_zh": "RDS三节点中某个节点的角色，取值如下：\n\nleader：主节点\nfollower：从节点\nlogger：日志节点",
-                      "example": "polarx_cn",
+                      "description_en": "The role of the current node",
+                      "description_zh": "当前节点的角色",
+                      "example": "data",
                       "type": "string"
                     },
                     "Status": {
                       "backendName": "status",
-                      "description_en": "The node status. Valid values:\n\n0: running\n1: creating\n2: abnormal\n3: expired\n4: releasing\n5: released\n6: locked",
-                      "description_zh": "节点状态：\n\n0：运行中\n1：创建中\n2：异常\n3：已过期\n4：释放中\n5：已释放\n6：锁定",
-                      "example": "enabled",
+                      "description_en": "The current running status of the node",
+                      "description_zh": "节点当前的运行状态",
+                      "example": "active",
                       "type": "string"
                     }
                   },
@@ -194,14 +259,14 @@
               },
               "Storage": {
                 "backendName": "storage",
-                "description_en": "The configuration information of the Automatic storage scaling feature for instance storage",
-                "description_zh": "实例存储自动扩容功能配置信息",
+                "description_en": "The storage information of the instance",
+                "description_zh": "实例的存储信息",
                 "properties": {
                   "ReplicaCount": {
                     "backendName": "replicaCount",
-                    "description_en": "The number of secondary nodes in the primary zone.\nThe ReplicaCount and SlaveReplicaCount parameters apply only to cloud-native instances. If the instance uses a cluster architecture, these parameters indicate the number of secondary nodes in the primary and secondary zones for a single shard",
-                    "description_zh": "主可用区的备节点数（个）。\nReplicaCount与SlaveReplicaCount参数仅适用于云原生版实例。如果实例为集群架构，则上述参数分别表示单分片的（主、备可用区）备节点数",
-                    "example": "1",
+                    "description_en": "The number of replicas",
+                    "description_zh": "副本数量",
+                    "example": "2",
                     "format": "int32",
                     "type": "integer"
                   },
@@ -229,8 +294,8 @@
           },
           "RequestId": {
             "backendName": "requestId",
-            "description_en": "Id of the request",
-            "description_zh": "Id of the request",
+            "description_en": "The request ID",
+            "description_zh": "请求 ID",
             "example": "9B2F3840-5C98-475C-B269-2D5C3A31797C",
             "title_en": "Id of the request",
             "title_zh": "Id of the request",

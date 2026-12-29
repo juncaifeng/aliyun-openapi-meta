@@ -24,7 +24,6 @@
       "example": "ak_leak",
       "help_en": "The name of the image baseline check result",
       "help_zh": "镜像检查基线结果的名称",
-      "importance_score": 1.0,
       "location": "query",
       "name": "baseline_name_key",
       "options": [
@@ -49,7 +48,7 @@
     },
     {
       "example": "BaselineNameAlias",
-      "help_en": "The query type for the baseline. Valid values:\n\nBaselineNameAlias: baseline name\nBaselineClassAlias: baseline classification",
+      "help_en": "The query type for the baseline. Valid values:\n\nBaselineNameAlias: baseline name\nBaselineClassAlias: baseline category",
       "help_zh": "基线的查询类型。取值：\n\nBaselineNameAlias：基线名称\nBaselineClassAlias：基线分类",
       "location": "query",
       "name": "criteria_type",
@@ -64,7 +63,6 @@
       "example": "i-qewqrqcsadf****",
       "help_en": "The instance ID of the image repository",
       "help_zh": "镜像仓库的实例ID",
-      "importance_score": 0.04347826087,
       "location": "query",
       "name": "repo_instance_id",
       "options": [
@@ -78,7 +76,6 @@
       "example": "libssh2",
       "help_en": "The name of the image repository",
       "help_zh": "镜像仓库的名称",
-      "importance_score": 0.04347826087,
       "location": "query",
       "name": "repo_name",
       "options": [
@@ -92,7 +89,6 @@
       "example": "libssh2",
       "help_en": "The namespace of the image repository",
       "help_zh": "镜像仓库的命名空间",
-      "importance_score": 0.04347826087,
       "location": "query",
       "name": "repo_namespace",
       "options": [
@@ -117,9 +113,8 @@
     },
     {
       "example": "10",
-      "help_en": "The Settings for the number of image baseline check result details to return on each page in a paged query. Default value: 10, which indicates that 10 image baseline check result details are displayed on each page during paging",
+      "help_en": "The number of details of image baseline check results to display on each page when you configure the Settings for paging in a paged query. Default value: 10, which indicates that 10 details of image baseline check results are displayed on each page",
       "help_zh": "设置分页查询时，每页显示的镜像基线检查结果详情的数量。默认值为10，表示每页显示10条镜像基线检查结果详情",
-      "importance_score": 1.0,
       "location": "query",
       "name": "page_size",
       "options": [
@@ -133,7 +128,6 @@
       "example": "1",
       "help_en": "The page number of the page to return. Default value: 1",
       "help_zh": "设置从返回结果的第几页开始显示查询结果。默认值为1，表示从第1页开始显示",
-      "importance_score": 1.0,
       "location": "query",
       "name": "current_page",
       "options": [
@@ -147,7 +141,6 @@
       "example": "zh",
       "help_en": "The language of the request and response. Default value: zh. Valid values:\n\nzh: Chinese\nen: English",
       "help_zh": "设置请求和接收消息的语言类型，默认为zh。取值：\n\nzh：中文\nen：英文",
-      "importance_score": 0.95652173913,
       "location": "query",
       "name": "lang",
       "options": [
@@ -161,7 +154,6 @@
       "example": "cc20a1024011c44b6a8710d6f8b****",
       "help_en": "The ID of the container cluster to query.\nYou can call the [DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~) operation to obtain the value of this parameter",
       "help_zh": "指定要查询的容器集群的ID。\n您可以调用[DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~)接口获取该参数",
-      "importance_score": 0.04347826087,
       "location": "query",
       "name": "cluster_id",
       "options": [
@@ -175,9 +167,8 @@
       "element": {
         "type": "string"
       },
-      "help_en": "The collection of scan ranges",
+      "help_en": "The scan ranges",
       "help_zh": "扫描范围集合",
-      "importance_score": 0.95652173913,
       "location": "query",
       "name": "scan_range",
       "options": [
@@ -190,7 +181,7 @@
     },
     {
       "example": "c08d5fc1a329a4b88950a253d082f****",
-      "help_en": "The ID of the container",
+      "help_en": "The container ID",
       "help_zh": "容器编号",
       "location": "query",
       "name": "container_id",
@@ -203,7 +194,7 @@
     },
     {
       "example": "docker-law",
-      "help_en": "The name of the cluster",
+      "help_en": "The cluster name",
       "help_zh": "集群名称",
       "location": "query",
       "name": "cluster_name",
@@ -242,7 +233,7 @@
     },
     {
       "example": "registry.cn-wulanchabu.aliyuncs.com/sas_test/huxin-test-001:nuxeo6-****",
-      "help_en": "The name of the container image",
+      "help_en": "The container image name",
       "help_zh": "容器镜像名称",
       "location": "query",
       "name": "image",
@@ -252,6 +243,19 @@
       "raw_name": "Image",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder. The member accounts are Alibaba Cloud accounts.\nYou can invoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to obtain the value of this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -263,7 +267,7 @@
         "properties": {
           "ImageInfos": {
             "backendName": "data.list",
-            "description_en": "The list of image information",
+            "description_en": "The image information",
             "description_zh": "镜像信息列表",
             "itemName": "ImageInfos",
             "items": {
@@ -272,7 +276,7 @@
               "properties": {
                 "ClusterId": {
                   "backendName": "clusterId",
-                  "description_en": "The ID of the cluster",
+                  "description_en": "The cluster ID",
                   "description_zh": "集群编号",
                   "example": "c08d5fc1a329a4b88950a253d082f1****",
                   "nullToEmpty": true,
@@ -280,7 +284,7 @@
                 },
                 "ClusterName": {
                   "backendName": "clusterName",
-                  "description_en": "The name of the cluster",
+                  "description_en": "The cluster name",
                   "description_zh": "集群名称",
                   "example": "docker-law",
                   "nullToEmpty": true,
@@ -288,7 +292,7 @@
                 },
                 "ContainerId": {
                   "backendName": "containerId",
-                  "description_en": "The ID of the container",
+                  "description_en": "The container ID",
                   "description_zh": "容器编号",
                   "example": "04d20e98c8e2c93b7b864372084320a15a58c8671e53c972ce3a71d9c163****",
                   "nullToEmpty": true,
@@ -311,7 +315,7 @@
                 },
                 "HighRiskImage": {
                   "backendName": "highRiskImage",
-                  "description_en": "The number of images that have baseline risk issues with a risk level of high",
+                  "description_en": "The number of images that have high-risk baseline risk issues",
                   "description_zh": "存在基线风险问题的风险等级为高危镜像的数量",
                   "example": "1",
                   "format": "int32",
@@ -319,7 +323,7 @@
                 },
                 "Image": {
                   "backendName": "image",
-                  "description_en": "The name of the image",
+                  "description_en": "The image name",
                   "description_zh": "镜像名称",
                   "example": "registry.cn-wulanchabu.aliyuncs.com/sas_test/huxin-test-001:nuxeo6-conta****",
                   "nullToEmpty": true,
@@ -335,7 +339,7 @@
                 },
                 "ImageId": {
                   "backendName": "imageId",
-                  "description_en": "The ID of the image",
+                  "description_en": "The image ID",
                   "description_zh": "镜像的ID",
                   "example": "cddb5fd33b34a1fabb358d0a19497cdfe362fe624821cb250947af0ea5cc****",
                   "type": "string"
@@ -358,7 +362,7 @@
                 },
                 "InstanceId": {
                   "backendName": "instanceId",
-                  "description_en": "The ID of the image instance",
+                  "description_en": "The instance ID of the image",
                   "description_zh": "镜像实例的ID",
                   "example": "cri-a595qp31knh9****",
                   "type": "string"
@@ -394,7 +398,7 @@
                 },
                 "LowRiskImage": {
                   "backendName": "lowRiskImage",
-                  "description_en": "The number of images that have baseline risk issues with a risk level of low",
+                  "description_en": "The number of images that have low-risk baseline risk issues",
                   "description_zh": "存在基线风险问题的风险等级为低危镜像的数量",
                   "example": "0",
                   "format": "int32",
@@ -402,7 +406,7 @@
                 },
                 "MiddleRiskImage": {
                   "backendName": "middleRiskImage",
-                  "description_en": "The number of images that have baseline risk issues with a risk level of medium",
+                  "description_en": "The number of images that have medium-risk baseline risk issues",
                   "description_zh": "存在基线风险问题的风险等级为中危的镜像的数量",
                   "example": "0",
                   "format": "int32",
@@ -476,7 +480,7 @@
                 },
                 "Tag": {
                   "backendName": "tag",
-                  "description_en": "The image tag",
+                  "description_en": "The image version",
                   "description_zh": "镜像的版本",
                   "example": "v1",
                   "type": "string"
@@ -497,7 +501,7 @@
                 },
                 "TargetType": {
                   "backendName": "targetType",
-                  "description_en": "The scan object type. Valid values:\n\n** ECS_IMAGE**: image\n** ECS_SNAPSHOT**: snapshot",
+                  "description_en": "The object type of the scan. Valid values:\n\n** ECS_IMAGE**: image\n** ECS_SNAPSHOT**: snapshot",
                   "description_zh": "扫描对象类型。取值：\n\n** ECS_IMAGE**：镜像。\n** ECS_SNAPSHOT**：快照",
                   "example": "ECS_IMAGE",
                   "type": "string"
@@ -512,7 +516,7 @@
                 },
                 "Uuid": {
                   "backendName": "uuid",
-                  "description_en": "The unique identifier of the image",
+                  "description_en": "The UUID of the image",
                   "description_zh": "镜像的唯一标识",
                   "example": "f58681174f944623345379e23b7b****",
                   "type": "string"
@@ -546,7 +550,7 @@
               },
               "PageSize": {
                 "backendName": "pageSize",
-                "description_en": "The Settings for the number of image baseline check results to return on each page in a paged query. Default value: 10, which indicates that 10 image baseline check results are displayed on each page during paging",
+                "description_en": "The number of image baseline check results to display on each page when you configure the Settings for paging in a paged query. Default value: 10, which indicates that 10 image baseline check results are displayed on each page",
                 "description_zh": "设置分页查询时，每页显示的镜像基线检查结果的数量。默认值为10，表示每页显示10条镜像基线检查结果",
                 "example": "10",
                 "format": "int32",

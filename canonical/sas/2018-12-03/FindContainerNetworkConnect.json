@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas FindContainerNetworkConnect --region cn-hangzhou --SrcNode '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"c56xxx1775dea0\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"arms-prometheus-ack-arms-prometheus\"}' --EndTime 1649260799999 --PageSize 20 --CurrentPage 1 --StartTime 1666886400000 --CriteriaType EDGE --DstNode '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"f5x833820xx\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"nginx-ingress-controller\"}'",
+  "camel_example": "aliyun sas FindContainerNetworkConnect --region cn-hangzhou --SrcNode '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"c56xxx1775dea0\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"arms-prometheus-ack-arms-prometheus\"}' --EndTime 1649260799999 --PageSize 20 --CurrentPage 1 --StartTime 1666886400000 --CriteriaType EDGE --ResourceDirectoryAccountId 1276085894170000 --DstNode '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"f5x833820xx\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"nginx-ingress-controller\"}'",
   "cmd_full_name": "sas find-container-network-connect",
   "cmd_name": "find-container-network-connect",
   "deprecated": false,
   "description_en": "Retrieves the network connectivity information between two nodes",
   "description_zh": "获取两个节点间网络连接的信息",
-  "kebab_example": "aliyun sas find-container-network-connect --criteria-type EDGE --start-time 1666886400000 --end-time 1649260799999 --src-node '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"c56xxx1775dea0\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"arms-prometheus-ack-arms-prometheus\"}' --dst-node '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"f5x833820xx\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"nginx-ingress-controller\"}' --page-size 20 --current-page 1 --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas find-container-network-connect --criteria-type EDGE --start-time 1666886400000 --end-time 1649260799999 --src-node '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"c56xxx1775dea0\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"arms-prometheus-ack-arms-prometheus\"}' --dst-node '{\"PodName\":\"abc-deployment-yacs-31144-39265-1384966-7f8c8cd578-h6mhb\",\"ClusterId\":\"f5x833820xx\",\"NodeIds\":[\"1001\"],\"NodeType\":\"app\",\"Namespace\":\"default\",\"AppName\":\"nginx-ingress-controller\"}' --page-size 20 --current-page 1 --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "FindContainerNetworkConnect",
@@ -260,6 +260,19 @@
         "--current-page"
       ],
       "raw_name": "CurrentPage",
+      "required": false,
+      "type": "int"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ResourceDirectoryAccountId",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
       "required": false,
       "type": "int"
     }

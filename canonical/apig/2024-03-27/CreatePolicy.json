@@ -91,7 +91,6 @@
       "example": "超时策略",
       "help_en": "The description",
       "help_zh": "描述",
-      "importance_score": 0.411764705882,
       "location": "body",
       "name": "description",
       "options": [

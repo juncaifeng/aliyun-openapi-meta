@@ -1,9 +1,9 @@
 {
-  "camel_example": "aliyun pai-dlc DELETE /api/v1/tags --region cn-hangzhou --ResourceId '[\"dlcxxxxxx\"]' --ResourceType Job --header \"Content-Type=application/json\"",
+  "camel_example": "aliyun pai-dlc UntagResources --region cn-hangzhou --ResourceId '[\"dlcxxxxxx\"]' --ResourceType Job",
   "cmd_full_name": "pai-dlc untag-resources",
   "cmd_name": "untag-resources",
   "deprecated": false,
-  "description_en": "Removes tags from the specified resources",
+  "description_en": "Removes tags from a specified list of resources",
   "description_zh": "为指定的资源列表统一解绑标签",
   "kebab_example": "aliyun pai-dlc untag-resources --resource-type Job --resource-id dlcxxxxxx --region cn-hangzhou",
   "method": "DELETE",
@@ -37,7 +37,7 @@
       "element": {
         "type": "string"
       },
-      "help_en": "The IDs of the resources. You can specify up to 50 IDs",
+      "help_en": "The IDs of the resources. A maximum of 50 sub-items are supported",
       "help_zh": "资源 ID,最多 50 个子项",
       "location": "query",
       "name": "resource_id",
@@ -53,7 +53,7 @@
       "element": {
         "type": "string"
       },
-      "help_en": "The tag keys. You can specify up to 20 tag keys",
+      "help_en": "The tag keys. A maximum of 20 sub-items are supported",
       "help_zh": "对应标签键列表，最多包含 20 个子项",
       "location": "query",
       "name": "tag_key",

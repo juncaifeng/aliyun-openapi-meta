@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ListAgentlessTask --region cn-hangzhou --Status 2 --TaskId 'd7b2acf8d362742123e4a84e1bf8****' --PageSize 20 --EndTime 1635575219000 --StartTime 1651290987000 --RootTaskId '12c27343861610c5db3f7a2573b4****' --Lang zh --TargetName 'source-test-obj-0****\n' --IntranetIp '172.26.XX.XX' --RootTask false --Uuid 'e4af3620-6895-4e2f-a641-a9d8fb53****' --MachineName 'oracle-win-001****' --InternetIp '1.1.XX.XX' --CurrentPage 1 --TargetType 1 --TaskIdList '[\"64d3ef3084a985c94eebc8e28e47713e\"]'",
+  "camel_example": "aliyun sas ListAgentlessTask --region cn-hangzhou --Status 2 --TaskId 'd7b2acf8d362742123e4a84e1bf8****' --PageSize 20 --EndTime 1635575219000 --StartTime 1651290987000 --RootTaskId '12c27343861610c5db3f7a2573b4****' --ResourceDirectoryAccountId 1276085894170000 --Lang zh --TargetName 'source-test-obj-0****\n' --IntranetIp '172.26.XX.XX' --RootTask false --Uuid 'e4af3620-6895-4e2f-a641-a9d8fb53****' --MachineName 'oracle-win-001****' --InternetIp '1.1.XX.XX' --CurrentPage 1 --TargetType 1 --TaskIdList '[\"64d3ef3084a985c94eebc8e28e47713e\"]'",
   "cmd_full_name": "sas list-agentless-task",
   "cmd_name": "list-agentless-task",
   "deprecated": false,
-  "description_en": "Retrieves a list of agentless detection tasks",
+  "description_en": "Queries a list of agentless detection tasks",
   "description_zh": "获取无代理检测任务列表",
-  "kebab_example": "aliyun sas list-agentless-task --current-page 1 --page-size 20 --target-type 1 --root-task-id '12c27343861610c5db3f7a2573b4****' --status 2 --start-time 1651290987000 --end-time 1635575219000 --root-task false --task-id-list 64d3ef3084a985c94eebc8e28e47713e --task-id 'd7b2acf8d362742123e4a84e1bf8****' --machine-name 'oracle-win-001****' --internet-ip 1.1.XX.XX --intranet-ip 172.26.XX.XX --uuid 'e4af3620-6895-4e2f-a641-a9d8fb53****' --target-name 'source-test-obj-0****\n' --lang zh --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas list-agentless-task --current-page 1 --page-size 20 --target-type 1 --root-task-id '12c27343861610c5db3f7a2573b4****' --status 2 --start-time 1651290987000 --end-time 1635575219000 --root-task false --task-id-list 64d3ef3084a985c94eebc8e28e47713e --task-id 'd7b2acf8d362742123e4a84e1bf8****' --machine-name 'oracle-win-001****' --internet-ip 1.1.XX.XX --intranet-ip 172.26.XX.XX --uuid 'e4af3620-6895-4e2f-a641-a9d8fb53****' --target-name 'source-test-obj-0****\n' --lang zh --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ListAgentlessTask",
@@ -22,9 +22,9 @@
   "parameters": [
     {
       "example": "1",
-      "help_en": "The page number of the current page in a paging query",
+      "help_en": "The page number of the current page during paging in a paged query",
       "help_zh": "分页查询时，显示的当前页的页码",
-      "importance_score": 0.452830188679,
+      "importance_score": 0.423076923077,
       "location": "query",
       "name": "current_page",
       "options": [
@@ -36,9 +36,9 @@
     },
     {
       "example": "20",
-      "help_en": "The maximum number of entries to return per page in a paging query",
+      "help_en": "The maximum number of entries to return on each page during paging in a paged query",
       "help_zh": "分页查询时，显示的每页数据的最大条数",
-      "importance_score": 0.452830188679,
+      "importance_score": 0.423076923077,
       "location": "query",
       "name": "page_size",
       "options": [
@@ -50,9 +50,9 @@
     },
     {
       "example": "1",
-      "help_en": "The object type of the scan. Valid values:\n\n1: snapshot \n2: image",
+      "help_en": "The object type of the scanned object. Valid values:\n\n1: snapshot \n2: image",
       "help_zh": "扫描对象类型。取值：\n\n1：快照 \n2：镜像",
-      "importance_score": 0.566037735849,
+      "importance_score": 0.653846153846,
       "location": "query",
       "name": "target_type",
       "options": [
@@ -66,7 +66,7 @@
       "example": "12c27343861610c5db3f7a2573b4****",
       "help_en": "The ID of the root task",
       "help_zh": "主任务ID",
-      "importance_score": 0.811320754717,
+      "importance_score": 0.769230769231,
       "location": "query",
       "name": "root_task_id",
       "options": [
@@ -78,7 +78,7 @@
     },
     {
       "example": "2",
-      "help_en": "The status of the detection task. Valid values:\n\n1: running\n2: completed\n3: failed\n4: timed out",
+      "help_en": "The detection status. Valid values:\n\n1: detecting\n2: completed\n3: failed\n4: timed out",
       "help_zh": "检测状态。\n\n1：检测中\n2：完成\n3：失败\n4：超时",
       "location": "query",
       "name": "status",
@@ -117,7 +117,7 @@
     },
     {
       "example": "false",
-      "help_en": "Specifies whether to query the root task list. Valid values:\n\ntrue: Queries root tasks.\nfalse: Queries subtasks",
+      "help_en": "Specifies whether to query root tasks. Valid values:\n\ntrue: root tasks\nfalse: subtasks",
       "help_zh": "是否查询主任务列表，取值：\n\ntrue：主任务\nfalse：子任务",
       "importance_score": 1.0,
       "location": "query",
@@ -133,9 +133,9 @@
       "element": {
         "type": "string"
       },
-      "help_en": "The list of task IDs to return. You can specify up to 100 IDs. You must specify RootTask and cannot specify this parameter together with TaskId. If RootTask is set to true, root tasks are queried. If RootTask is set to false, subtasks are queried, and cross-root task queries are allowed. If RootTaskId is specified, the intersection is returned",
+      "help_en": "The list of task IDs to return. A maximum of 100 IDs can be specified. RootTask must be specified, and this parameter cannot be specified together with TaskId. If RootTask is set to true, root tasks are queried. If RootTask is set to false, subtasks are queried, and cross-root task queries are allowed. If RootTaskId is also specified, the intersection is returned",
       "help_zh": "需要返回的任务自身ID列表，最多100个。必须指定RootTask，不能与TaskId同时传入。RootTask=true查询主任务；RootTask=false查询子任务，允许跨主任务查询。传入RootTaskId时取交集",
-      "importance_score": 0.056603773585,
+      "importance_score": 0.038461538462,
       "location": "query",
       "name": "task_id_list",
       "options": [
@@ -148,7 +148,7 @@
     },
     {
       "example": "d7b2acf8d362742123e4a84e1bf8****",
-      "help_en": "The ID of the root task. Specify this parameter when you query the list of subtasks under a root task",
+      "help_en": "The ID of the root task. This parameter is required if you query the subtasks under a root task",
       "help_zh": "如果查询主任务下的子任务列表，需要指定主任务ID",
       "location": "query",
       "name": "task_id",
@@ -161,7 +161,7 @@
     },
     {
       "example": "oracle-win-001****",
-      "help_en": "The name of the instance",
+      "help_en": "The instance name",
       "help_zh": "实例名称",
       "location": "query",
       "name": "machine_name",
@@ -213,7 +213,7 @@
     },
     {
       "example": "source-test-obj-0****\n",
-      "help_en": "The name of the scan target",
+      "help_en": "The name of the detection object",
       "help_zh": "检测对象的名称",
       "location": "query",
       "name": "target_name",
@@ -228,7 +228,7 @@
       "example": "zh",
       "help_en": "The language type. Valid values:  \n\nzh: Chinese\nen: English",
       "help_zh": "语言类型。取值：  \n\nzh：中文\nen：英文",
-      "importance_score": 0.320754716981,
+      "importance_score": 0.384615384615,
       "location": "query",
       "name": "lang",
       "options": [
@@ -237,6 +237,19 @@
       "raw_name": "Lang",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder (Alibaba Cloud account).\nYou can invoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to obtain this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -257,7 +270,7 @@
               "properties": {
                 "EndTime": {
                   "backendName": "endTime",
-                  "description_en": "The end timestamp of the task. Unit: milliseconds",
+                  "description_en": "The end timestamp of the task, in milliseconds",
                   "description_zh": "任务的结束时间戳，单位为毫秒",
                   "example": "1678895999999",
                   "format": "int64",
@@ -305,7 +318,7 @@
                 },
                 "MeasureSpace": {
                   "backendName": "measureSpace",
-                  "description_en": "The amount of scanned data. Unit: MB",
+                  "description_en": "The amount of scanned data, in MB",
                   "description_zh": "检测数据量，单位MB",
                   "example": "10",
                   "format": "int64",
@@ -313,7 +326,7 @@
                 },
                 "Progress": {
                   "backendName": "progress",
-                  "description_en": "The progress of the task",
+                  "description_en": "The task progress",
                   "description_zh": "任务进度",
                   "example": "60",
                   "format": "int32",
@@ -321,7 +334,7 @@
                 },
                 "ProgressByProject": {
                   "backendName": "progressByProject",
-                  "description_en": "The execution progress of each check item",
+                  "description_en": "The execution progress of the check items",
                   "description_zh": "检测项的执行进度",
                   "example": "\"{\\\"scaVul\\\":100,\\\"binary\\\":100,\\\"baseline\\\":100,\\\"vul\\\":100,\\\"webshell\\\":100,\\\"script\\\":100,\\\"sensitiveInfo\\\":100}\"",
                   "type": "string"
@@ -335,21 +348,21 @@
                 },
                 "ReportStatus": {
                   "backendName": "reportStatus",
-                  "description_en": "The status of the report. Valid values:\nPREPARED: preparing\nRUNNING: running\nSUCCESS: successful\nTIMEOUT: timed out\nFAILED: failed",
+                  "description_en": "The report status. Valid values:\nPREPARED: preparing\nRUNNING: running\nSUCCESS: successful\nTIMEOUT: timed out\nFAILED: failed",
                   "description_zh": "报告状态。取值：\nPREPARED：准备中\nRUNNING：执行中\nSUCCESS：成功\nTIMEOUT：超时\nFAILED：失败",
                   "example": "SUCCESS",
                   "type": "string"
                 },
                 "Result": {
                   "backendName": "result",
-                  "description_en": "The detection result",
+                  "description_en": "The check result",
                   "description_zh": "检查结果",
                   "example": "True",
                   "type": "string"
                 },
                 "StartTime": {
                   "backendName": "startTime",
-                  "description_en": "The start timestamp of the task. Unit: milliseconds",
+                  "description_en": "The start timestamp of the task, in milliseconds",
                   "description_zh": "任务的开始时间戳，单位为毫秒",
                   "example": "1672741657897",
                   "format": "int64",
@@ -357,7 +370,7 @@
                 },
                 "Status": {
                   "backendName": "status",
-                  "description_en": "The status of the detection task. Valid values:\n\n1: running\n2: completed\n3: failed\n4: timed out",
+                  "description_en": "The detection status. Valid values:\n\n1: detecting\n2: completed\n3: failed\n4: timed out",
                   "description_zh": "检测状态。\n\n1：检测中\n2：完成\n3：失败\n4：超时",
                   "example": "1",
                   "format": "int32",
@@ -365,7 +378,7 @@
                 },
                 "TargetName": {
                   "backendName": "targetName",
-                  "description_en": "The name of the scan target",
+                  "description_en": "The name of the scanned object",
                   "description_zh": "扫描对象名称",
                   "example": "hkdevt****",
                   "type": "string"
@@ -380,7 +393,7 @@
                 },
                 "TaskId": {
                   "backendName": "taskId",
-                  "description_en": "The ID of the task",
+                  "description_en": "The task ID",
                   "description_zh": "任务ID",
                   "example": "1538****",
                   "type": "string"
@@ -412,7 +425,7 @@
             "properties": {
               "CurrentPage": {
                 "backendName": "currentPage",
-                "description_en": "The page number of the current page in a paging query",
+                "description_en": "The page number of the current page during paging in a paged query",
                 "description_zh": "分页查询时，显示的当前页的页码",
                 "example": "1",
                 "format": "int32",
@@ -420,7 +433,7 @@
               },
               "PageSize": {
                 "backendName": "pageSize",
-                "description_en": "The maximum number of entries to return per page in a paging query",
+                "description_en": "The maximum number of entries to return on each page during paging in a paged query",
                 "description_zh": "分页查询时，显示的每页数据的最大条数",
                 "example": "20",
                 "format": "int32",
@@ -439,7 +452,7 @@
           },
           "RequestId": {
             "backendName": "requestId",
-            "description_en": "The ID of the request. This ID is a unique identifier generated by Alibaba Cloud for the request and can be used to troubleshoot and locate issues",
+            "description_en": "The ID of the request. It is a unique identifier generated by Alibaba Cloud for the request and can be used to troubleshoot and locate issues",
             "description_zh": "本次调用请求的ID，是由阿里云为该请求生成的唯一标识符，可用于排查和定位问题",
             "example": "1A975D03-5F49-5354-B2CB-3918D5DA****",
             "type": "string"

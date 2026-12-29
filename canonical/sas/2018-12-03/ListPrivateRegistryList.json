@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ListPrivateRegistryList --region cn-hangzhou --RegistryType harbor",
+  "camel_example": "aliyun sas ListPrivateRegistryList --region cn-hangzhou --RegistryType harbor --ResourceDirectoryAccountId 1276085894170000",
   "cmd_full_name": "sas list-private-registry-list",
   "cmd_name": "list-private-registry-list",
   "deprecated": false,
   "description_en": "Retrieves image repositories",
   "description_zh": "查询镜像仓的列表",
-  "kebab_example": "aliyun sas list-private-registry-list --registry-type harbor --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas list-private-registry-list --registry-type harbor --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ListPrivateRegistryList",
@@ -24,6 +24,7 @@
       "example": "harbor",
       "help_en": "The type of the image repository. Valid values:\n\nacr: ACR\n\nharbor: Harbor\n\nquay: Quay\n\nCI/CD: Jenkins",
       "help_zh": "镜像仓类型。取值：\n\nacr：ACR\nharbor：Harbor\nquay：Quay\nCI/CD：Jenkins",
+      "importance_score": 1.0,
       "location": "query",
       "name": "registry_type",
       "options": [
@@ -32,6 +33,19 @@
       "raw_name": "RegistryType",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ResourceDirectoryAccountId",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",

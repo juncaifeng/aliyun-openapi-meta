@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas GetStrategyTemplateDetail --region cn-hangzhou --StrategyId 2",
+  "camel_example": "aliyun sas GetStrategyTemplateDetail --region cn-hangzhou --StrategyId 2 --ResourceDirectoryAccountId 1276085894170000",
   "cmd_full_name": "sas get-strategy-template-detail",
   "cmd_name": "get-strategy-template-detail",
   "deprecated": false,
-  "description_en": "Queries the details of a rule template for container proactive defense",
+  "description_en": "Queries the details of a rule template for container active defense",
   "description_zh": "查询容器主动防御获取规则模板详情",
-  "kebab_example": "aliyun sas get-strategy-template-detail --strategy-id 2 --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas get-strategy-template-detail --strategy-id 2 --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "GetStrategyTemplateDetail",
@@ -22,7 +22,7 @@
   "parameters": [
     {
       "example": "2",
-      "help_en": "The rule template ID.\nCall the [GetOpaStrategyTemplateSummary](~~GetOpaStrategyTemplateSummary~~) operation to obtain this parameter",
+      "help_en": "The ID of the rule template.\nYou can call the [GetOpaStrategyTemplateSummary](~~GetOpaStrategyTemplateSummary~~) operation to obtain this parameter",
       "help_zh": "规则模板编号。\n调用[GetOpaStrategyTemplateSummary](~~GetOpaStrategyTemplateSummary~~)接口可以获取该参数",
       "location": "query",
       "name": "strategy_id",
@@ -30,6 +30,19 @@
         "--strategy-id"
       ],
       "raw_name": "StrategyId",
+      "required": false,
+      "type": "int"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder (Alibaba Cloud account).\nYou can invoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to obtain this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
       "required": false,
       "type": "int"
     }
@@ -45,29 +58,29 @@
         "properties": {
           "Code": {
             "backendName": "code",
-            "description_en": "The result code. A value of 200 indicates success, and any other value indicates failure. You can use this field to identify the cause of the failure",
+            "description_en": "The result code. A value of 200 indicates success. Other values indicate failure. You can identify the cause of the failure based on this field",
             "description_zh": "结果代码，200表示成功，若为别的值则表示失败，调用方可根据此字段判断失败原因",
             "example": "200",
             "type": "string"
           },
           "Data": {
             "backendName": "data",
-            "description_en": "The template details",
+            "description_en": "The details of the template",
             "description_zh": "模板详情信息",
             "properties": {
               "AlarmDetail": {
                 "backendName": "alarmDetail",
-                "description_en": "The rule configuration information",
+                "description_en": "The configuration information of the rule",
                 "description_zh": "规则配置信息",
                 "properties": {
                   "Baseline": {
                     "backendName": "baseLine",
-                    "description_en": "The baseline rule configuration information",
+                    "description_en": "The configuration information of the baseline rule",
                     "description_zh": "基线规则配置信息",
                     "properties": {
                       "Item": {
                         "backendName": "item",
-                        "description_en": "The list of baseline items",
+                        "description_en": "The list of baseline check items",
                         "description_zh": "基线项目信息列表",
                         "itemName": "Item",
                         "items": {
@@ -95,11 +108,11 @@
                       },
                       "RiskLevel": {
                         "backendName": "riskLevel",
-                        "description_en": "The list of baseline risk levels. Valid values:\n\nhigh: High risk.\nmedium: Medium risk.\nlow: Low risk",
+                        "description_en": "The list of baseline risk levels. Valid values:\n\nhigh: High.\nmedium: Medium.\nlow: Low",
                         "description_zh": "基线等级列表。取值：\n\nhigh：高危。\nmedium：中危。\nlow：低危",
                         "itemName": "RiskLevel",
                         "items": {
-                          "description_en": "The baseline risk level. Valid values:\n\nhigh: High risk.\nmedium: Medium risk.\nlow: Low risk",
+                          "description_en": "The baseline risk level. Valid values:\n\nhigh: High.\nmedium: Medium.\nlow: Low",
                           "description_zh": "基线等级。取值：\n\nhigh：高危。\nmedium：中危。\nlow：低危",
                           "example": "low",
                           "type": "string"
@@ -111,7 +124,7 @@
                   },
                   "MaliciousFile": {
                     "backendName": "maliciousFile",
-                    "description_en": "The malicious sample rule configuration information",
+                    "description_en": "The configuration information of the malicious sample rule",
                     "description_zh": "恶意样本规则配置信息",
                     "properties": {
                       "Item": {
@@ -148,7 +161,7 @@
                         "description_zh": "恶意样本等级列表",
                         "itemName": "RiskLevel",
                         "items": {
-                          "description_en": "The malicious sample risk level. Valid values:\n\nhigh: High risk.\n\nmedium: Medium risk.\n\nlow: Low risk",
+                          "description_en": "The malicious sample risk level. Valid values:\n\nhigh: High.\n\nmedium: Medium.\n\nlow: Low",
                           "description_zh": "恶意样本风险等级。取值：\n\nhigh：高危\n\nmedium：中危\n\nlow：低危",
                           "example": "low",
                           "type": "string"
@@ -160,7 +173,7 @@
                   },
                   "Vul": {
                     "backendName": "vul",
-                    "description_en": "The vulnerability rule configuration information",
+                    "description_en": "The configuration information of the vulnerability rule",
                     "description_zh": "漏洞规则配置信息",
                     "properties": {
                       "Item": {
@@ -181,7 +194,7 @@
                             },
                             "Name": {
                               "backendName": "name",
-                              "description_en": "The vulnerability name",
+                              "description_en": "The name of the vulnerability",
                               "description_zh": "漏洞名称",
                               "example": "ezOffice evoInterfaceServlet Info Leak",
                               "type": "string"
@@ -197,7 +210,7 @@
                         "description_zh": "漏洞等级列表",
                         "itemName": "RiskLevel",
                         "items": {
-                          "description_en": "The vulnerability risk level. Valid values:\n\nhigh: High risk.\nmedium: Medium risk.\nlow: Low risk",
+                          "description_en": "The vulnerability risk level. Valid values:\n\nhigh: High.\nmedium: Medium.\nlow: Low",
                           "description_zh": "漏洞风险的等级。取值：\n\nhigh：高危\nmedium：中危\nlow：低危",
                           "example": "low",
                           "type": "string"
@@ -212,21 +225,21 @@
               },
               "ClusterId": {
                 "backendName": "clusterId",
-                "description_en": "The cluster ID",
+                "description_en": "The ID of the cluster",
                 "description_zh": "集群ID",
                 "example": "c8ca91e0907d94efaba7fb0827eb9****",
                 "type": "string"
               },
               "ClusterName": {
                 "backendName": "clusterName",
-                "description_en": "The cluster name",
+                "description_en": "The name of the cluster",
                 "description_zh": "集群名称",
                 "example": "hhht-cluster-02",
                 "type": "string"
               },
               "Description": {
                 "backendName": "description",
-                "description_en": "The rule description",
+                "description_en": "The description of the rule",
                 "description_zh": "规则说明",
                 "example": "Custom defense configuration",
                 "type": "string"
@@ -279,7 +292,7 @@
               },
               "RuleAction": {
                 "backendName": "action",
-                "description_en": "The rule action. Valid values:\n1: Alert.\n2: Block.\n3: Allow",
+                "description_en": "The action of the rule. Valid values:\n1: Alert.\n2: Block.\n3: Allow",
                 "description_zh": "规则动作。取值：\n1：告警\n2：拦截\n3：放行",
                 "example": "1",
                 "format": "int32",
@@ -287,7 +300,7 @@
               },
               "StrategyId": {
                 "backendName": "strategyId",
-                "description_en": "The rule ID",
+                "description_en": "The ID of the rule",
                 "description_zh": "规则编号",
                 "example": "1005",
                 "format": "int64",
@@ -295,7 +308,7 @@
               },
               "StrategyName": {
                 "backendName": "strategyName",
-                "description_en": "The rule name",
+                "description_en": "The name of the rule",
                 "description_zh": "规则名称",
                 "example": "Blank template",
                 "type": "string"
@@ -317,11 +330,11 @@
               },
               "WhiteList": {
                 "backendName": "whiteList",
-                "description_en": "The list of image tag whitelists",
+                "description_en": "The whitelist of image tags",
                 "description_zh": "镜像标签白名单列表",
                 "itemName": "WhiteList",
                 "items": {
-                  "description_en": "The image tag whitelist",
+                  "description_en": "The whitelisted image tag",
                   "description_zh": "镜像标签白名单",
                   "example": "test-tag",
                   "type": "string"
@@ -340,14 +353,14 @@
           },
           "RequestId": {
             "backendName": "requestId",
-            "description_en": "The request ID. It is a unique identifier generated by Alibaba Cloud for the request and can be used to troubleshoot issues",
+            "description_en": "The ID of the request. It is a unique identifier generated by Alibaba Cloud for the request and can be used to troubleshoot issues",
             "description_zh": "本次调用请求的ID，是由阿里云为该请求生成的唯一标识符，可用于排查和定位问题",
             "example": "1E36BEEA-0B27-58CC-8319-50279203B048",
             "type": "string"
           },
           "Success": {
             "backendName": "success",
-            "description_en": "Indicates whether the call is successful. Valid values:\ntrue: Successful.\nfalse: Failed",
+            "description_en": "Indicates whether the request is successful. Valid values:\ntrue: Successful.\nfalse: Failed",
             "description_zh": "接口调用是否成功。取值：\ntrue：成功\nfalse：失败",
             "example": "true",
             "type": "boolean"

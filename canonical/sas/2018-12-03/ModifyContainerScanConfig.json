@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ModifyContainerScanConfig --region cn-hangzhou --ClusterId 'cfb7a55a81f7246b5ac18845ea79a****' --AppNames '[\\\"logtail-ds\\\",\\\"alicloud-monitor-controller\\\",\\\"storage-snapshot-manager\\\"]' --Lang zh",
+  "camel_example": "aliyun sas ModifyContainerScanConfig --region cn-hangzhou --ClusterId 'cfb7a55a81f7246b5ac18845ea79a****' --ResourceDirectoryAccountId 1276085894170000 --AppNames '[\\\"logtail-ds\\\",\\\"alicloud-monitor-controller\\\",\\\"storage-snapshot-manager\\\"]' --Lang zh",
   "cmd_full_name": "sas modify-container-scan-config",
   "cmd_name": "modify-container-scan-config",
   "deprecated": false,
   "description_en": "Modifies the container runtime scan configuration",
   "description_zh": "修改容器运行时扫描配置",
-  "kebab_example": "aliyun sas modify-container-scan-config --cluster-id 'cfb7a55a81f7246b5ac18845ea79a****' --app-names '[\\\"logtail-ds\\\",\\\"alicloud-monitor-controller\\\",\\\"storage-snapshot-manager\\\"]' --lang zh --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas modify-container-scan-config --cluster-id 'cfb7a55a81f7246b5ac18845ea79a****' --app-names '[\\\"logtail-ds\\\",\\\"alicloud-monitor-controller\\\",\\\"storage-snapshot-manager\\\"]' --lang zh --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ModifyContainerScanConfig",
@@ -22,7 +22,7 @@
   "parameters": [
     {
       "example": "cfb7a55a81f7246b5ac18845ea79a****",
-      "help_en": "The ID of the container cluster.\nYou can call the [DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~) operation to obtain this parameter",
+      "help_en": "The ID of the container cluster.\nYou can call the [DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~) operation to query the value of this parameter.\nNote: This parameter is actually required. If it is not provided, the operation returns error code -101 (HTTP 400) and the error message \"illegal parameter, param is clusterId\"",
       "help_zh": "容器集群的ID。\n您可以调用[DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~)接口获取该参数。\n说明：本参数实际为必填项，未提供时接口返回 错误码 -101（HTTP 400），错误信息为 illegal parameter, param is clusterId",
       "location": "query",
       "name": "cluster_id",
@@ -35,7 +35,7 @@
     },
     {
       "example": "[\\\"logtail-ds\\\",\\\"alicloud-monitor-controller\\\",\\\"storage-snapshot-manager\\\"]",
-      "help_en": "The name of the container application",
+      "help_en": "The names of the container applications.\nNote: This parameter is actually required. If it is not provided, the operation returns error code -101 (HTTP 400) and the error message \"illegal parameter, param is appNames\"",
       "help_zh": "容器应用名。\n说明：本参数实际为必填项，未提供时接口返回 错误码 -101（HTTP 400），错误信息为 illegal parameter, param is appNames",
       "location": "query",
       "name": "app_names",
@@ -48,7 +48,7 @@
     },
     {
       "example": "zh",
-      "help_en": "The language of the content within the request and response. Default value: zh. Valid values:\n\nzh: Chinese\nen: English",
+      "help_en": "Sets the language of the request and response. Default value: zh. Valid values:\n\nzh: Chinese\nen: English",
       "help_zh": "设置请求和接收消息的语言类型，默认为zh。取值：\n\nzh：中文\nen：英文",
       "location": "query",
       "name": "lang",
@@ -58,6 +58,19 @@
       "raw_name": "Lang",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ResourceDirectoryAccountId",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -71,7 +84,7 @@
         "properties": {
           "Data": {
             "backendName": "data",
-            "description_en": "The processing result.\n\ntrue: Succeeded.\nfalse: Failed",
+            "description_en": "The processing result.\n\ntrue: The processing succeeded.\nfalse: The processing failed",
             "description_zh": "返回的处理结果。\n\ntrue：处理成功。\nfalse：处理失败",
             "example": "true",
             "type": "boolean"

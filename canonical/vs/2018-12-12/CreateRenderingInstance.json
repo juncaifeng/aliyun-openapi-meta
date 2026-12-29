@@ -78,7 +78,7 @@
       "example": "true",
       "help_en": "This parameter takes effect only when `InstanceChargeType` is set to `PrePaid` (subscription).\n\nSpecifies whether to enable auto-renewal. Valid values:\ntrue: Enabled.\nfalse: Disabled",
       "help_zh": "此值仅在 `InstanceChargeType` 为 `PrePaid`（包年包月）时有效。\n\n开启或关闭自动续费，取值：\ntrue：开启。\nfalse：关闭",
-      "importance_score": 0.333333333333,
+      "importance_score": 0.25,
       "location": "query",
       "name": "auto_renew",
       "options": [
@@ -137,7 +137,7 @@
       "example": "95BandwidthByMonth",
       "help_en": "Only one Billable methods is supported. If a Billable methods already exists, the new value is invalid by default, and the existing one prevails. Note that this parameter is required when you purchase the instance for the first time.\n\nThe network billing method. Valid values:\n95BandwidthByMonth: monthly 95th percentile bandwidth",
       "help_zh": "只能有一种计费方式，如果已存在计费方式，则新值默认无效，以已存在的为准。注意用户第一次购买的时候该字段必填。\n\n网络计费类型，取值：\n95BandwidthByMonth：月95峰值带宽",
-      "importance_score": 0.333333333333,
+      "importance_score": 0.25,
       "location": "query",
       "name": "internet_charge_type",
       "options": [
@@ -245,7 +245,7 @@
       ],
       "help_en": "Unless you have special requirements, keep the default value. If you have special requirements, contact technical support to confirm and then specify this parameter.\n\nThe attribute information",
       "help_zh": "非特殊需求，请保持默认值。有特殊需求的客户，请沟通确认后填写相关参数。\n\n属性信息",
-      "importance_score": 0.666666666667,
+      "importance_score": 0.75,
       "location": "query",
       "name": "attributes",
       "options": [

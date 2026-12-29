@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ListImageRisk --region cn-hangzhou --ImageName 'container-***:****' --PageSize 20 --CurrentPage 1 --ClusterId 'c80f79959fd724a888e1187779b13****' --Namespace 'kube-sy****' --AppName 'e****'",
+  "camel_example": "aliyun sas ListImageRisk --region cn-hangzhou --ImageName 'container-***:****' --PageSize 20 --CurrentPage 1 --ClusterId 'c80f79959fd724a888e1187779b13****' --ResourceDirectoryAccountId 1276085894170000 --Namespace 'kube-sy****' --AppName 'e****'",
   "cmd_full_name": "sas list-image-risk",
   "cmd_name": "list-image-risk",
   "deprecated": false,
   "description_en": "Retrieves the security information of container images",
   "description_zh": "获取容器镜像的安全信息",
-  "kebab_example": "aliyun sas list-image-risk --current-page 1 --page-size 20 --cluster-id 'c80f79959fd724a888e1187779b13****' --namespace 'kube-sy****' --app-name 'e****' --image-name 'container-***:****' --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas list-image-risk --current-page 1 --page-size 20 --cluster-id 'c80f79959fd724a888e1187779b13****' --namespace 'kube-sy****' --app-name 'e****' --image-name 'container-***:****' --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ListImageRisk",
@@ -22,7 +22,7 @@
   "parameters": [
     {
       "example": "1",
-      "help_en": "The page number of the current page in a paging query",
+      "help_en": "The page number of the current page when paging in a paged query",
       "help_zh": "分页查询时，当前页的页码",
       "location": "query",
       "name": "current_page",
@@ -35,7 +35,7 @@
     },
     {
       "example": "20",
-      "help_en": "The maximum number of entries per page in a paging query. Default value: 20",
+      "help_en": "The maximum number of entries to return on each page when paging in a paged query. Default value: 20",
       "help_zh": "分页查询时，显示的每页数据的最大条数。默认值为20",
       "location": "query",
       "name": "page_size",
@@ -48,7 +48,7 @@
     },
     {
       "example": "c80f79959fd724a888e1187779b13****",
-      "help_en": "The ID of the container cluster to query.\nYou can call the [DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~) operation to obtain this parameter",
+      "help_en": "The ID of the container cluster to query.\nYou can call the [DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~) operation to retrieve the value of this parameter",
       "help_zh": "指定要查询的容器集群的ID。\n您可以调用[DescribeGroupedContainerInstances](~~DescribeGroupedContainerInstances~~)接口获取该参数",
       "location": "query",
       "name": "cluster_id",
@@ -61,7 +61,7 @@
     },
     {
       "example": "kube-sy****",
-      "help_en": "The image namespace",
+      "help_en": "The namespace of the image",
       "help_zh": "镜像命名空间",
       "location": "query",
       "name": "namespace",
@@ -74,7 +74,7 @@
     },
     {
       "example": "e****",
-      "help_en": "The application name",
+      "help_en": "The name of the application",
       "help_zh": "应用名称",
       "location": "query",
       "name": "app_name",
@@ -87,7 +87,7 @@
     },
     {
       "example": "container-***:****",
-      "help_en": "The image name",
+      "help_en": "The name of the image",
       "help_zh": "镜像名称",
       "location": "query",
       "name": "image_name",
@@ -97,6 +97,19 @@
       "raw_name": "ImageName",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder (Alibaba Cloud account).\nYou can invoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to retrieve the value of this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -149,7 +162,7 @@
                       },
                       "Type": {
                         "backendName": "type",
-                        "description_en": "The type of the endpoint domain name. Valid values:\ninternet: public network\nintranet: private network",
+                        "description_en": "The type of the endpoint domain name. Valid values:\ninternet: public network\nintranet: internal network",
                         "description_zh": "Endpoint域名类型。取值：\ninternet：公网\nintranet：私网",
                         "example": "internet",
                         "type": "string"
@@ -182,21 +195,21 @@
                 },
                 "ImageId": {
                   "backendName": "imageId",
-                  "description_en": "The image ID",
+                  "description_en": "The ID of the image",
                   "description_zh": "镜像ID",
                   "example": "f922bfeb6960436fe3f0e7b62fc6b9a0b47980986669c367c22433269404****",
                   "type": "string"
                 },
                 "InternetURLs": {
                   "backendName": "internetURLs",
-                  "description_en": "The public network access URL of the image repository",
+                  "description_en": "The public network access address of the image repository",
                   "description_zh": "镜像仓库公网访问地址",
                   "example": "****registry-registry.cn-shenzhen-finance-1.cr.aliyuncs.com/xxxx/docker-****",
                   "type": "string"
                 },
                 "RegionId": {
                   "backendName": "regionId",
-                  "description_en": "The region where the image repository resides",
+                  "description_en": "The region where the image repository is located",
                   "description_zh": "镜像仓库所在的地域",
                   "example": "cn-hangzhou",
                   "type": "string"
@@ -224,14 +237,14 @@
                 },
                 "RepoNamespace": {
                   "backendName": "repoNamespace",
-                  "description_en": "The image namespace",
+                  "description_en": "The namespace of the image",
                   "description_zh": "镜像命名空间",
                   "example": "vultar***",
                   "type": "string"
                 },
                 "RepoType": {
                   "backendName": "repoType",
-                  "description_en": "The repository type. Valid values:\n\n`PUBLIC`: public\n\n`PRIVATE`: private",
+                  "description_en": "The type of the repository. Valid values:\n\n`PUBLIC`: public\n\n`PRIVATE`: private",
                   "description_zh": "仓库类型，取值：\n\n`PUBLIC`：公开\n\n`PRIVATE`：私有",
                   "example": "PRIVATE",
                   "type": "string"
@@ -245,14 +258,14 @@
                 },
                 "Tag": {
                   "backendName": "tag",
-                  "description_en": "The image tag",
+                  "description_en": "The tag of the image",
                   "description_zh": "镜像标签",
                   "example": "0.1.0",
                   "type": "string"
                 },
                 "TagImmutable": {
                   "backendName": "tagImmutable",
-                  "description_en": "The tag immutability setting. If immutability is enabled, image versions other than latest cannot be used to overwrite existing versions in this repository. Valid values:\n0: Mutable.\n1: Immutable",
+                  "description_en": "Specifies whether the image version is immutable. If the image version is immutable, you cannot overwrite image versions other than latest in the repository. Valid values:\n0: mutable\n1: immutable",
                   "description_zh": "镜像版本不可变性，如果不可变该仓库下除 latest 之外的镜像版本均不可以覆盖。取值：\n0：可变\n1：不可变",
                   "example": "0",
                   "format": "int32",
@@ -267,7 +280,7 @@
                 },
                 "VpcURLs": {
                   "backendName": "vpcURLs",
-                  "description_en": "The VPC access URL of the image repository",
+                  "description_en": "The VPC endpoint of the image repository",
                   "description_zh": "镜像仓库VPC内访问地址",
                   "example": "****-registry-registry-vpc.cn-shenzhen-finance-1.cr.aliyuncs.com/xxxx/docker-****",
                   "type": "string"
@@ -284,7 +297,7 @@
             "properties": {
               "Count": {
                 "backendName": "count",
-                "description_en": "The number of entries returned on the current page in a paging query",
+                "description_en": "The number of entries returned on the current page when paging in a paged query",
                 "description_zh": "分页查询时，当前页显示的数据条数",
                 "example": "3",
                 "format": "int32",
@@ -292,7 +305,7 @@
               },
               "CurrentPage": {
                 "backendName": "currentPage",
-                "description_en": "The page number of the current page in a paging query",
+                "description_en": "The page number of the current page when paging in a paged query",
                 "description_zh": "分页查询时，显示的当前页的页码",
                 "example": "1",
                 "format": "int32",
@@ -300,7 +313,7 @@
               },
               "PageSize": {
                 "backendName": "pageSize",
-                "description_en": "The maximum number of entries per page in a paging query",
+                "description_en": "The maximum number of entries to return on each page when paging in a paged query",
                 "description_zh": "分页查询时，显示的每页数据的最大条数",
                 "example": "20",
                 "format": "int32",
@@ -319,7 +332,7 @@
           },
           "RequestId": {
             "backendName": "requestId",
-            "description_en": "The request ID, which is a unique identifier generated by Alibaba Cloud for the request. You can use this ID to troubleshoot issues",
+            "description_en": "The ID of the request, which is a unique identifier generated by Alibaba Cloud for the request and can be used to troubleshoot and locate issues",
             "description_zh": "本次调用请求的ID，是由阿里云为该请求生成的唯一标识符，可用于排查和定位问题",
             "example": "050ACC7A-D4FD-55C6-B861-BA9569C1****",
             "title_en": "Id of the request",

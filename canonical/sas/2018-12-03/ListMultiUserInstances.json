@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ListMultiUserInstances --region cn-hangzhou --NextToken 'CAESGgoSChAKDGNvbXBsZXRlVGltZRABCgQiAggAGAAiQAoJAB4SwmEAAAAACjMDLgAAADFTNzMyZDMwMzAzMDM0NzY3YTZjNjI3NjZmNmU3MjcxNjk3NDY5MzY3MjY4****' --MaxResults 50",
+  "camel_example": "aliyun sas ListMultiUserInstances --region cn-hangzhou --NextToken 'CAESGgoSChAKDGNvbXBsZXRlVGltZRABCgQiAggAGAAiQAoJAB4SwmEAAAAACjMDLgAAADFTNzMyZDMwMzAzMDM0NzY3YTZjNjI3NjZmNmU3MjcxNjk3NDY5MzY3MjY4****' --MaxResults 50 --ResourceDirectoryAccountId 1276085894170000",
   "cmd_full_name": "sas list-multi-user-instances",
   "cmd_name": "list-multi-user-instances",
   "deprecated": false,
-  "description_en": "Queries the list of multi-account authorization assignments under multi-account authorization management",
+  "description_en": "Queries the list of multi-account authorization assignments in multi-account authorization management",
   "description_zh": "多账号授权管理下查询多账号授权分配列表",
-  "kebab_example": "aliyun sas list-multi-user-instances --max-results 50 --next-token 'CAESGgoSChAKDGNvbXBsZXRlVGltZRABCgQiAggAGAAiQAoJAB4SwmEAAAAACjMDLgAAADFTNzMyZDMwMzAzMDM0NzY3YTZjNjI3NjZmNmU3MjcxNjk3NDY5MzY3MjY4****' --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas list-multi-user-instances --max-results 50 --next-token 'CAESGgoSChAKDGNvbXBsZXRlVGltZRABCgQiAggAGAAiQAoJAB4SwmEAAAAACjMDLgAAADFTNzMyZDMwMzAzMDM0NzY3YTZjNjI3NjZmNmU3MjcxNjk3NDY5MzY3MjY4****' --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ListMultiUserInstances",
@@ -22,9 +22,9 @@
   "parameters": [
     {
       "example": "50",
-      "help_en": "The number of rows per page for paging. The maximum value is 100. Valid values: 10 to 100. Default value: 10",
+      "help_en": "The number of entries per page for paging in a paged query. Maximum value: 100. Valid values: 10 to 100. Default value: 10",
       "help_zh": "分页查询时每页行数。最大值为100。取值范围：10 - 100，默认值：10",
-      "importance_score": 0.25,
+      "importance_score": 0.166666666667,
       "location": "query",
       "maximum": "200",
       "minimum": "1",
@@ -38,7 +38,7 @@
     },
     {
       "example": "CAESGgoSChAKDGNvbXBsZXRlVGltZRABCgQiAggAGAAiQAoJAB4SwmEAAAAACjMDLgAAADFTNzMyZDMwMzAzMDM0NzY3YTZjNjI3NjZmNmU3MjcxNjk3NDY5MzY3MjY4****",
-      "help_en": "Used for paging. Leave this parameter empty for the first request. For subsequent requests, specify the NextToken value returned in the previous response",
+      "help_en": "The paging token used for a paged query. Leave this parameter empty for the first request. For subsequent requests, specify the NextToken value returned in the previous response",
       "help_zh": "用于分页查询。首次请求请留空，后续请求请填入上次响应返回的 NextToken 值",
       "location": "query",
       "name": "next_token",
@@ -48,6 +48,19 @@
       "raw_name": "NextToken",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder (Alibaba Cloud account).\nInvoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to obtain this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -111,7 +124,7 @@
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned cloud platform configuration check scans. Unit: scans/month",
+                    "description_en": "The number of allocated Cloud Security Posture Management (CSPM) scans. Unit: scans per month",
                     "description_zh": "已分配云平台配置检查扫描数。单位：次/月",
                     "example": "0",
                     "format": "int64",
@@ -144,7 +157,7 @@
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned cloud platform configuration check instance authorizations",
+                    "description_en": "The number of allocated Cloud Security Posture Management (CSPM) instance authorizations",
                     "description_zh": "已分配的云平台配置检查实例授权数",
                     "example": "0",
                     "format": "int64",
@@ -152,7 +165,7 @@
                   },
                   "Count": {
                     "backendName": "buyCount",
-                    "description_en": "The number of purchased cloud platform configuration check instance authorizations",
+                    "description_en": "The number of purchased Cloud Security Posture Management (CSPM) instance authorizations",
                     "description_zh": "已购买的云平台配置检查实例授权数",
                     "example": "0",
                     "format": "int64",
@@ -160,7 +173,7 @@
                   },
                   "Used": {
                     "backendName": "usedCount",
-                    "description_en": "The used number of authorized instances for cloud platform configuration checks",
+                    "description_en": "The used authorized instance quota for cloud platform configuration checks",
                     "description_zh": "已使用的云平台配置检查实例授权数",
                     "example": "0",
                     "format": "int64",
@@ -171,12 +184,12 @@
               },
               "HoneypotCapacity": {
                 "backendName": "honeypotCapacity",
-                "description_en": "The usage and allocation of cloud honeypot authorizations for the administrator account",
+                "description_en": "The usage and allocation of honeypot authorizations for the administrator account",
                 "description_zh": "管理员账号蜜罐授权台数使用分配情况",
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned cloud honeypot authorizations",
+                    "description_en": "The number of allocated honeypot authorizations",
                     "description_zh": "已分配蜜罐授权台数",
                     "example": "0",
                     "format": "int64",
@@ -184,7 +197,7 @@
                   },
                   "Count": {
                     "backendName": "buyCount",
-                    "description_en": "The number of purchased cloud honeypot authorizations",
+                    "description_en": "The number of purchased honeypot authorizations",
                     "description_zh": "已购蜜罐授权台数",
                     "example": "45",
                     "format": "int64",
@@ -208,7 +221,7 @@
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned image scan authorizations",
+                    "description_en": "The number of allocated image scan authorizations",
                     "description_zh": "已分配镜像扫描授权数",
                     "example": "0",
                     "format": "int64",
@@ -235,14 +248,14 @@
               },
               "InstanceId": {
                 "backendName": "instanceId",
-                "description_en": "The Security Center instance ID purchased by the administrator account",
+                "description_en": "The instance ID of the Security Center purchased by the administrator account",
                 "description_zh": "管理员账号购买的云安全中心实例ID",
                 "example": "i-bp1gmm4pnacse343nqal",
                 "type": "string"
               },
               "InstancePurchaseType": {
                 "backendName": "instancePurchaseType",
-                "description_en": "The purchase type of the instance. Valid values:\n0: Self-purchased.\n1: Allocated",
+                "description_en": "The purchase type of the instance. Valid values:\n0: Purchased directly.\n1: Allocated",
                 "description_zh": "实例购买类型。取值：\n0：自购。\n1：分配",
                 "example": "0",
                 "format": "int32",
@@ -287,7 +300,7 @@
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned malicious file detection SDK authorizations",
+                    "description_en": "The number of allocated malicious file detection SDK authorizations",
                     "description_zh": "已分配恶意文件检测SDK授权数",
                     "example": "0",
                     "format": "int64",
@@ -354,12 +367,12 @@
               },
               "ThreatAnalysisCapacity": {
                 "backendName": "threatAnalysisCapacity",
-                "description_en": "The usage and allocation of the threat analysis capacity for the administrator account",
+                "description_en": "The usage and allocation of threat analysis capacity for the administrator account",
                 "description_zh": "管理员账号威胁分析容量使用分配情况",
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The assigned threat analysis capacity. Unit: GB",
+                    "description_en": "The allocated threat analysis capacity. Unit: GB",
                     "description_zh": "已分配威胁分析容量。单位为GB",
                     "example": "0",
                     "format": "int64",
@@ -386,12 +399,12 @@
               },
               "ThreatAnalysisFlow": {
                 "backendName": "threatAnalysisFlow",
-                "description_en": "The usage and allocation of Cloud Threat Detection and Response log ingestion traffic for the administrator account",
+                "description_en": "The usage and allocation of log ingestion traffic for threat analysis and response in the administrator account",
                 "description_zh": "管理员账号威胁分析与响应日志接入流量使用分配情况",
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The assigned Cloud Threat Detection and Response log ingestion traffic. Unit: GB/day",
+                    "description_en": "The allocated log ingestion traffic for threat analysis and response. Unit: GB/day",
                     "description_zh": "已分配威胁分析与响应日志接入流量。单位为GB/天",
                     "example": "0",
                     "format": "int64",
@@ -399,7 +412,7 @@
                   },
                   "Count": {
                     "backendName": "buyCount",
-                    "description_en": "The purchased Cloud Threat Detection and Response log ingestion traffic. Unit: GB/day",
+                    "description_en": "The purchased log ingestion traffic for threat analysis and response. Unit: GB/day",
                     "description_zh": "已购威胁分析与响应日志接入流量。单位为GB/天",
                     "example": "300",
                     "format": "int64",
@@ -407,7 +420,7 @@
                   },
                   "Used": {
                     "backendName": "usedCount",
-                    "description_en": "The used log ingestion traffic for CTDR. Unit: GB/day",
+                    "description_en": "The used log ingestion traffic for threat analysis and response. Unit: GB per day",
                     "description_zh": "已使用威胁分析与响应日志接入流量。单位为GB/天",
                     "example": "0",
                     "format": "int64",
@@ -443,7 +456,7 @@
                   "properties": {
                     "AuthBindType": {
                       "backendName": "authBindType",
-                      "description_en": "The authorization type consumed during binding. Valid values:\nASSET: Consumes instance authorizations.\nCORE: Consumes core authorizations.\nASSET_AND_CORE: Consumes both instance and core authorizations",
+                      "description_en": "The authorization type consumed during binding. Valid values:\nASSET: Consumes asset authorizations.\nCORE: Consumes core authorizations.\nASSET_AND_CORE: Consumes both asset and core authorizations",
                       "description_zh": "绑定时消耗的授权类型，取值：\nASSET：消耗授权台数\nCORE：消耗授权核数\nASSET_AND_CORE：同时消耗授权台数和授权核数",
                       "example": "ASSET_AND_CORE",
                       "type": "string"
@@ -482,12 +495,12 @@
                     },
                     "EcsCount": {
                       "backendName": "ecsCount",
-                      "description_en": "The usage and allocation of instance authorizations for the administrator account",
+                      "description_en": "The usage and allocation of ECS instance authorizations for the administrator account",
                       "description_zh": "管理员账号授权台数使用和分配情况",
                       "properties": {
                         "Assigned": {
                           "backendName": "assignedCount",
-                          "description_en": "The allocated purchased instance quota",
+                          "description_en": "The allocated quota of purchased authorized servers",
                           "description_zh": "已分配已购授权台数",
                           "example": "3",
                           "format": "int64",
@@ -495,7 +508,7 @@
                         },
                         "Count": {
                           "backendName": "buyCount",
-                          "description_en": "The number of purchased instance authorizations",
+                          "description_en": "The number of purchased ECS instance authorizations",
                           "description_zh": "已购授权台数",
                           "example": "20",
                           "format": "int64",
@@ -503,7 +516,7 @@
                         },
                         "Used": {
                           "backendName": "usedCount",
-                          "description_en": "The number of used instance authorizations",
+                          "description_en": "The number of used ECS instance authorizations",
                           "description_zh": "已使用已购授权台数",
                           "example": "14",
                           "format": "int64",
@@ -532,7 +545,7 @@
                 "properties": {
                   "Assigned": {
                     "backendName": "assignedCount",
-                    "description_en": "The number of assigned web tamper-proofing authorizations",
+                    "description_en": "The number of allocated web tamper-proofing authorizations",
                     "description_zh": "已分配防篡改授权台数",
                     "example": "0",
                     "format": "int64",
@@ -567,7 +580,7 @@
             "properties": {
               "CurrentPage": {
                 "backendName": "currentPage",
-                "description_en": "The current page number in a paging query",
+                "description_en": "The current page number for paging in a paged query",
                 "description_zh": "分页查询时，当前页的页码",
                 "example": "1",
                 "format": "int32",
@@ -575,7 +588,7 @@
               },
               "MaxResults": {
                 "backendName": "maxResults",
-                "description_en": "The number of entries returned per batch",
+                "description_en": "The number of entries returned per query",
                 "description_zh": "分批次查询时，每次显示的条目数",
                 "example": "1000",
                 "format": "int32",
@@ -583,14 +596,14 @@
               },
               "NextToken": {
                 "backendName": "nextToken",
-                "description_en": "The NextToken value returned when the NextToken pagination method is used",
+                "description_en": "The next token used to query the next page",
                 "description_zh": "使用NextToken方式下返回的NextToken值",
                 "example": "B604532DEF982B875E8360A6EFA3B***",
                 "type": "string"
               },
               "PageSize": {
                 "backendName": "pageSize",
-                "description_en": "The maximum number of entries per page in a paging query",
+                "description_en": "The maximum number of entries per page for paging in a paged query",
                 "description_zh": "分页查询时，每页最多显示的数据条数",
                 "example": "20",
                 "format": "int32",
@@ -609,7 +622,7 @@
           },
           "RequestId": {
             "backendName": "requestId",
-            "description_en": "The ID of the request. This unique identifier is generated by Alibaba Cloud for the request and can be used to troubleshoot issues",
+            "description_en": "The ID of the request. This unique identifier is generated by Alibaba Cloud for the request and can be used for troubleshooting",
             "description_zh": "本次调用请求的ID，是由阿里云为该请求生成的唯一标识符，可用于排查和定位问题",
             "example": "88F2A6CD-E500-5038-B992-0107B99AA88C",
             "title_en": "Id of the request",
@@ -689,7 +702,7 @@
                   "properties": {
                     "Count": {
                       "backendName": "buyCount",
-                      "description_en": "The authorized number of instances for cloud platform configuration checks",
+                      "description_en": "The authorized instance quota for cloud platform configuration checks",
                       "description_zh": "获得的云平台配置检查实例授权数",
                       "example": "0",
                       "format": "int64",
@@ -697,7 +710,7 @@
                     },
                     "Used": {
                       "backendName": "usedCount",
-                      "description_en": "The used number of authorized instances for cloud platform configuration checks",
+                      "description_en": "The used authorized instance quota for cloud platform configuration checks",
                       "description_zh": "已使用的云平台配置检查实例授权数",
                       "example": "0",
                       "format": "int64",
@@ -756,14 +769,14 @@
                 },
                 "InstanceId": {
                   "backendName": "instanceId",
-                  "description_en": "The Security Center instance ID purchased by the member accounts",
+                  "description_en": "The instance ID of the Security Center purchased by the member accounts",
                   "description_zh": "成员账号购买的云安全中心实例ID",
                   "example": "api-service-spec",
                   "type": "string"
                 },
                 "InstancePurchaseType": {
                   "backendName": "instancePurchaseType",
-                  "description_en": "The purchase type of the instance. Valid values:\n0: Self-purchased.\n1: Allocated",
+                  "description_en": "The purchase type of the instance. Valid values:\n0: Purchased directly.\n1: Allocated",
                   "description_zh": "实例购买类型。取值：\n0：自购。\n1：分配",
                   "example": "1",
                   "format": "int32",
@@ -875,12 +888,12 @@
                 },
                 "ThreatAnalysisFlow": {
                   "backendName": "threatAnalysisFlow",
-                  "description_en": "The usage of the log ingestion traffic for Cloud Threat Detection and Response (CTDR) for the member accounts",
+                  "description_en": "The usage of the log ingestion traffic for threat analysis and response for the member accounts",
                   "description_zh": "成员账号威胁分析与响应日志接入流量使用情况",
                   "properties": {
                     "Count": {
                       "backendName": "buyCount",
-                      "description_en": "The allocated log ingestion traffic for CTDR. Unit: GB/day",
+                      "description_en": "The allocated log ingestion traffic for threat analysis and response. Unit: GB per day",
                       "description_zh": "已分配获得威胁分析与响应日志接入流量。单位为GB/天",
                       "example": "0",
                       "format": "int64",
@@ -888,7 +901,7 @@
                     },
                     "Used": {
                       "backendName": "usedCount",
-                      "description_en": "The used log ingestion traffic for CTDR. Unit: GB/day",
+                      "description_en": "The used log ingestion traffic for threat analysis and response. Unit: GB per day",
                       "description_zh": "已使用威胁分析与响应日志接入流量。单位为GB/天",
                       "example": "0",
                       "format": "int64",
@@ -915,23 +928,23 @@
                 },
                 "VersionSummary": {
                   "backendName": "versionSummaryList",
-                  "description_en": "The statistics information of authorization usage for the member accounts",
+                  "description_en": "The authorization usage statistics information of the member accounts",
                   "description_zh": "成员账号授权使用统计信息",
                   "itemName": "VersionSummary",
                   "items": {
-                    "description_en": "The statistics information of authorization usage for the member accounts",
+                    "description_en": "The authorization usage statistics information of the member accounts",
                     "description_zh": "成员账号授权使用统计信息",
                     "properties": {
                       "AuthBindType": {
                         "backendName": "authBindType",
-                        "description_en": "The authorization type consumed during binding. Valid values:\nASSET: Consumes the authorized instance quota.\nCORE: Consumes the authorized core quota.\nASSET_AND_CORE: Consumes both the authorized instance quota and the authorized core quota",
+                        "description_en": "The authorization type consumed during binding. Valid values:\nASSET: Consumes the authorized server quota.\nCORE: Consumes the authorized core quota.\nASSET_AND_CORE: Consumes both the authorized server quota and the authorized core quota",
                         "description_zh": "绑定时消耗的授权类型，取值：\nASSET：消耗授权台数\nCORE：消耗授权核数\nASSET_AND_CORE：同时消耗授权台数和授权核数",
                         "example": "ASSET_AND_CORE",
                         "type": "string"
                       },
                       "CoreCount": {
                         "backendName": "coreCount",
-                        "description_en": "The usage of the core authorization quota for the member accounts",
+                        "description_en": "The usage of the authorization core quota for the member accounts",
                         "description_zh": "成员账号授权核数使用情况",
                         "properties": {
                           "Assigned": {
@@ -963,12 +976,12 @@
                       },
                       "EcsCount": {
                         "backendName": "ecsCount",
-                        "description_en": "The usage of the authorization quota for the member accounts",
+                        "description_en": "The usage of the authorization server quota for the member accounts",
                         "description_zh": "成员账号授权台数使用情况",
                         "properties": {
                           "Assigned": {
                             "backendName": "assignedCount",
-                            "description_en": "The allocated purchased instance quota",
+                            "description_en": "The allocated quota of purchased authorized servers",
                             "description_zh": "已分配已购授权台数",
                             "example": "0",
                             "format": "int64",
@@ -976,7 +989,7 @@
                           },
                           "Count": {
                             "backendName": "buyCount",
-                            "description_en": "The allocated authorized instance quota",
+                            "description_en": "The allocated authorized server quota",
                             "description_zh": "已分配获得授权台数",
                             "example": "0",
                             "format": "int64",
@@ -984,7 +997,7 @@
                           },
                           "Used": {
                             "backendName": "usedCount",
-                            "description_en": "The used authorized instance quota",
+                            "description_en": "The used authorized server quota",
                             "description_zh": "已使用授权台数",
                             "example": "0",
                             "format": "int64",

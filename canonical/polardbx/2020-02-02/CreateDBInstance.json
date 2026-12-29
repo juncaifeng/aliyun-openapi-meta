@@ -1,5 +1,5 @@
 {
-  "camel_example": "aliyun polardbx CreateDBInstance --region cn-hangzhou --TopologyType 3azones --EngineVersion '5.7' --RegionId 'cn-hangzhou' --PayType PREPAY",
+  "camel_example": "aliyun polardbx CreateDBInstance --region cn-hangzhou --TopologyType 3azones --EngineVersion '5.7' --ExtraParams '{}' --RegionId 'cn-hangzhou' --PayType PREPAY",
   "cmd_full_name": "polardbx create-db-instance",
   "cmd_name": "create-db-instance",
   "deprecated": false,
@@ -293,7 +293,6 @@
       "example": "vpc",
       "help_en": "The network type. Only VPC is supported",
       "help_zh": "网络类型，仅支持VPC网络",
-      "importance_score": 1.0,
       "location": "query",
       "name": "network_type",
       "options": [
@@ -361,6 +360,7 @@
       "example": "null",
       "help_en": "The resource group ID. This parameter can be left empty and is currently not supported",
       "help_zh": "可以为空，资源组ID，暂时不支持",
+      "importance_score": 1.0,
       "location": "query",
       "name": "resource_group_id",
       "options": [
@@ -456,7 +456,6 @@
       "example": "cn-shenzhen-a",
       "help_en": "The secondary zone",
       "help_zh": "次可用区",
-      "importance_score": 1.0,
       "location": "query",
       "name": "secondary_zone",
       "options": [
@@ -470,7 +469,6 @@
       "example": "cn-shenzhen-e",
       "help_en": "The tertiary active zone in a Three-zone deployment",
       "help_zh": "第三可用区",
-      "importance_score": 1.0,
       "location": "query",
       "name": "tertiary_zone",
       "options": [
@@ -484,7 +482,6 @@
       "example": "cn-hangzhou-a",
       "help_en": "The zone ID of the instance",
       "help_zh": "实例可用区",
-      "importance_score": 1.0,
       "location": "query",
       "name": "zone_id",
       "options": [
@@ -575,6 +572,7 @@
       "example": "enterprise",
       "help_en": "The edition of the instance. Valid values:\nenterprise: Enterprise Edition.\nstandard: Standard Edition",
       "help_zh": "企业版：enterprise\n标准版：standard",
+      "importance_score": 1.0,
       "location": "query",
       "name": "series",
       "options": [

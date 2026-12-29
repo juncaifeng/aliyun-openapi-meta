@@ -52,7 +52,7 @@
       "example": "123",
       "help_en": "The ID of the associated parent policy.\n      \n(The dependency hierarchy from lowest to highest is section > requirement > standard.)",
       "help_zh": "关联的上级策略ID。\n      \n（具体的依赖关系从低到高依次为 章节->条例->标准）",
-      "importance_score": 1.0,
+      "importance_score": 0.5,
       "location": "query",
       "name": "dependent_policy_id",
       "options": [
@@ -66,6 +66,7 @@
       "example": "AISPM",
       "help_en": "The name of the associated policy category. This parameter is required when PolicyType is set to STANDARD. Valid values:\nAISPM: AI configuration management (AISPM).\nIDENTITY_PERMISSION: Identity and permission management (CIEM).\nRISK: Security risk.\nCOMPLIANCE: Compliance risk",
       "help_zh": "关联的策略大类的名称（PolicyType取值为STANDARD时为必填）：\nAISPM：AI配置管理（AISPM）。\nIDENTITY_PERMISSION：身份权限管理(CIEM)。\nRISK：安全风险。\nCOMPLIANCE：合规风险",
+      "importance_score": 0.5,
       "location": "query",
       "name": "type",
       "options": [

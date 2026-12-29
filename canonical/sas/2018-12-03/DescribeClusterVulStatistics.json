@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas DescribeClusterVulStatistics --region cn-hangzhou --Types 'cve,app,sca' --ClusterId 'c471f0f61b9c04f8380556e922cf1****'",
+  "camel_example": "aliyun sas DescribeClusterVulStatistics --region cn-hangzhou --Types 'cve,app,sca' --ClusterId 'c471f0f61b9c04f8380556e922cf1****' --ResourceDirectoryAccountId 1276085894170000",
   "cmd_full_name": "sas describe-cluster-vul-statistics",
   "cmd_name": "describe-cluster-vul-statistics",
   "deprecated": false,
   "description_en": "Queries cluster vulnerability statistics",
   "description_zh": "查询集群漏洞统计",
-  "kebab_example": "aliyun sas describe-cluster-vul-statistics --cluster-id 'c471f0f61b9c04f8380556e922cf1****' --types cve,app,sca --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas describe-cluster-vul-statistics --cluster-id 'c471f0f61b9c04f8380556e922cf1****' --types cve,app,sca --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "DescribeClusterVulStatistics",
@@ -22,7 +22,7 @@
   "parameters": [
     {
       "example": "c471f0f61b9c04f8380556e922cf1****",
-      "help_en": "The ID of the container cluster",
+      "help_en": "The ID of the container cluster.\nNote: This parameter is actually required. If it is not provided, the API returns error code -101 (HTTP 400) with the error message \"illegal parameter, param is clusterId\"",
       "help_zh": "容器集群的ID。\n说明：本参数实际为必填项，未提供时接口返回 错误码 -101（HTTP 400），错误信息为 illegal parameter, param is clusterId",
       "importance_score": 1.0,
       "location": "query",
@@ -49,8 +49,9 @@
       "type": "string"
     },
     {
+      "example": "127608589417****",
       "help_en": "The ResourceDirectoryAccountId",
-      "help_zh": "The ResourceDirectoryAccountId",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
       "location": "query",
       "name": "resource_directory_account_id",
       "options": [

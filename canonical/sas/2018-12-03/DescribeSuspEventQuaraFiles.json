@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas DescribeSuspEventQuaraFiles --region cn-hangzhou --Status quaraDone --SourceIp '59.82.XX.XX' --GroupingId 11472451 --PageSize 20 --CurrentPage 1 --From sas --QuaraTag a31337789f64d39b2219733ec99f9af7 --GroupId 10541428",
+  "camel_example": "aliyun sas DescribeSuspEventQuaraFiles --region cn-hangzhou --Status quaraDone --SourceIp '59.82.XX.XX' --GroupingId 11472451 --PageSize 20 --CurrentPage 1 --ResourceDirectoryAccountId 1276085894170000 --From sas --QuaraTag a31337789f64d39b2219733ec99f9af7 --GroupId 10541428",
   "cmd_full_name": "sas describe-susp-event-quara-files",
   "cmd_name": "describe-susp-event-quara-files",
   "deprecated": false,
-  "description_en": "Performs a paged query of quarantined files in the file quarantine box by using paging",
+  "description_en": "Performs a paged query of quarantined files in the file quarantine by paging",
   "description_zh": "分页查询文件隔离箱中被隔离的文件",
-  "kebab_example": "aliyun sas describe-susp-event-quara-files --source-ip 59.82.XX.XX --page-size 20 --status quaraDone --group-id 10541428 --quara-tag a31337789f64d39b2219733ec99f9af7 --current-page 1 --from sas --grouping-id 11472451 --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas describe-susp-event-quara-files --source-ip 59.82.XX.XX --page-size 20 --status quaraDone --group-id 10541428 --quara-tag a31337789f64d39b2219733ec99f9af7 --current-page 1 --from sas --grouping-id 11472451 --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "DescribeSuspEventQuaraFiles",
@@ -22,7 +22,7 @@
   "parameters": [
     {
       "example": "59.82.XX.XX",
-      "help_en": "The source IP address",
+      "help_en": "The IP address of the access source",
       "help_zh": "访问源的IP地址",
       "location": "query",
       "name": "source_ip",
@@ -35,9 +35,9 @@
     },
     {
       "example": "20",
-      "help_en": "The maximum number of entries to return on each page during paging in a paged query",
+      "help_en": "The maximum number of entries to return on each page during paging for a paged query",
       "help_zh": "分页查询时，每页显示数据的最大条数",
-      "importance_score": 0.99716713881,
+      "importance_score": 1.0,
       "location": "query",
       "name": "page_size",
       "options": [
@@ -49,9 +49,9 @@
     },
     {
       "example": "quaraDone",
-      "help_en": "The status of the quarantined files that you want to query. Valid values:  \nquaraFailed: Quarantine failed.\nquaraDone: Quarantine succeeded.\nquaraing: Quarantining.\nrollbackFailed: Restore failed.\nrollbackDone: Restore succeeded.\nrollbacking: Restoring",
+      "help_en": "The status of the quarantined files to query. Valid values:  \nquaraFailed: Quarantine failed.\nquaraDone: Quarantine succeeded.\nquaraing: Quarantining.\nrollbackFailed: Restoration failed.\nrollbackDone: Restoration succeeded.\nrollbacking: Restoring",
       "help_zh": "设置需要查询的隔离文件的状态。取值：  \nquaraFailed：隔离失败\nquaraDone：隔离成功\nquaraing：隔离中\nrollbackFailed：撤销隔离失败\nrollbackDone：撤销隔离成功\nrollbacking：撤销隔离中",
-      "importance_score": 0.991501416431,
+      "importance_score": 0.994708994709,
       "location": "query",
       "name": "status",
       "options": [
@@ -91,7 +91,7 @@
       "example": "1",
       "help_en": "The page number of the file list to return",
       "help_zh": "设置需要查看的文件列表的页码",
-      "importance_score": 0.985835694051,
+      "importance_score": 1.0,
       "location": "query",
       "name": "current_page",
       "options": [
@@ -105,7 +105,7 @@
       "example": "sas",
       "help_en": "The source identifier of the request. Set the value to sas",
       "help_zh": "请求来源标识，固定为sas",
-      "importance_score": 0.988668555241,
+      "importance_score": 1.0,
       "location": "query",
       "name": "from",
       "options": [
@@ -127,6 +127,19 @@
       "raw_name": "GroupingId",
       "required": false,
       "type": "int"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ID of the member accounts in the resource folder (Alibaba Cloud account).\nYou can invoke the [DescribeMonitorAccounts](~~DescribeMonitorAccounts~~) operation to obtain this parameter",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",
@@ -146,7 +159,7 @@
           },
           "CurrentPage": {
             "backendName": "data.pageInfo.currentPage",
-            "description_en": "The page number of the returned file list",
+            "description_en": "The current page number of the returned file list",
             "description_zh": "返回的文件列表当前页编号",
             "example": "1",
             "format": "int32",
@@ -166,7 +179,7 @@
             "description_zh": "隔离文件列表",
             "itemName": "QuaraFile",
             "items": {
-              "description_en": "The quarantined file",
+              "description_en": "The quarantined file object",
               "description_zh": "隔离文件对象",
               "properties": {
                 "EventName": {
@@ -193,7 +206,7 @@
                 },
                 "InstanceId": {
                   "backendName": "instanceId",
-                  "description_en": "The instance ID of the asset",
+                  "description_en": "The asset instance ID",
                   "description_zh": "资产实例ID",
                   "example": "i-2ze9t1qp36n1436m****",
                   "type": "string"
@@ -256,7 +269,7 @@
                 },
                 "Status": {
                   "backendName": "status",
-                  "description_en": "The quarantine status. Valid values:  \nquaraFailed: Quarantine failed.\nquaraDone: Quarantine succeeded.\nquaraing: Quarantining.\nrollbackFailed: Restore failed.\nrollbackDone: Restore succeeded.\nrollbacking: Restoring",
+                  "description_en": "The quarantine status. Valid values:  \nquaraFailed: Quarantine failed.\nquaraDone: Quarantine succeeded.\nquaraing: Quarantining.\nrollbackFailed: Restoration failed.\nrollbackDone: Restoration succeeded.\nrollbacking: Restoring",
                   "description_zh": "隔离状态。取值：  \nquaraFailed：隔离失败\nquaraDone：隔离成功\nquaraing：隔离中\nrollbackFailed：撤销隔离失败\nrollbackDone：撤销隔离成功\nrollbacking：撤销隔离中",
                   "example": "rollbackDone",
                   "type": "string"

@@ -1,11 +1,11 @@
 {
-  "camel_example": "aliyun sas ListAttackPathEvent --region cn-hangzhou --PathType role_escalation --AttackPathAssetList.1.NodeType start --EndTime 1668064495000 --PageSize 20 --CurrentPage 1 --AttackPathAssetList.1.Vendor 0 --AttackPathAssetList.1.AssetSubType 2 --PathNameDesc 'ECS Instance Can Obtain Long-term Access Credential by Enabling Console Logon for RAM User' --StartTime 1666886400000 --Lang en --RiskLevelList.1 remind --AttackPathAssetList.1.AssetType 17",
+  "camel_example": "aliyun sas ListAttackPathEvent --region cn-hangzhou --EndTime 1668064495000 --PageSize 20 --AttackPathAssetList.1.Vendor 0 --AttackPathAssetList.1.AssetSubType 2 --PathNameDesc 'ECS Instance Can Obtain Long-term Access Credential by Enabling Console Logon for RAM User' --StartTime 1666886400000 --ResourceDirectoryAccountId 1276085894170000 --Lang en --AttackPathAssetList.1.AssetType 17 --PathType role_escalation --AttackPathAssetList.1.NodeType start --CurrentPage 1 --RiskLevelList.1 remind",
   "cmd_full_name": "sas list-attack-path-event",
   "cmd_name": "list-attack-path-event",
   "deprecated": false,
   "description_en": "Queries the list of attack path events",
   "description_zh": "查询攻击路径事件列表",
-  "kebab_example": "aliyun sas list-attack-path-event --risk-level-list remind --path-name-desc 'ECS Instance Can Obtain Long-term Access Credential by Enabling Console Logon for RAM User' --start-time 1666886400000 --end-time 1668064495000 --current-page 1 --page-size 20 --lang en --attack-path-asset-list AssetType=17 NodeType=start Vendor=0 AssetSubType=2 --path-type role_escalation --api-version 2018-12-03 --region cn-hangzhou",
+  "kebab_example": "aliyun sas list-attack-path-event --risk-level-list remind --path-name-desc 'ECS Instance Can Obtain Long-term Access Credential by Enabling Console Logon for RAM User' --start-time 1666886400000 --end-time 1668064495000 --current-page 1 --page-size 20 --lang en --attack-path-asset-list AssetType=17 NodeType=start Vendor=0 AssetSubType=2 --path-type role_escalation --resource-directory-account-id 1276085894170000 --api-version 2018-12-03 --region cn-hangzhou",
   "method": "GET|POST",
   "multi_version": true,
   "name": "ListAttackPathEvent",
@@ -193,6 +193,19 @@
       "raw_name": "PathType",
       "required": false,
       "type": "string"
+    },
+    {
+      "example": "127608589417****",
+      "help_en": "The ResourceDirectoryAccountId",
+      "help_zh": "资源目录成员账号ID（阿里云账号）。\n调用[DescribeMonitorAccounts](~~DescribeMonitorAccounts~~)接口可以获取该参数",
+      "location": "query",
+      "name": "resource_directory_account_id",
+      "options": [
+        "--resource-directory-account-id"
+      ],
+      "raw_name": "ResourceDirectoryAccountId",
+      "required": false,
+      "type": "int"
     }
   ],
   "pathPattern": "",

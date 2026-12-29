@@ -36,7 +36,6 @@
       "example": "mt-xxxx",
       "help_en": "The ID of the task. This is a path parameter and must belong to the current user",
       "help_zh": "任务 ID（path 参数），须属于当前用户",
-      "importance_score": 1.0,
       "location": "path",
       "name": "task_id",
       "options": [
@@ -50,7 +49,6 @@
       "example": "default",
       "help_en": "The namespace of the source cluster for SLB traffic switching",
       "help_zh": "源集群命名空间（SLB 切流）",
-      "importance_score": 0.333333333333,
       "location": "body",
       "name": "cluster_namespace",
       "options": [
@@ -79,7 +77,6 @@
       "example": "nginx-ingress-lb",
       "help_en": "The name of the SLB service",
       "help_zh": "SLB Service 名称",
-      "importance_score": 0.333333333333,
       "location": "body",
       "name": "service_name",
       "options": [
@@ -94,7 +91,6 @@
       "example": "lb-bp1xxxx",
       "help_en": "The ID of the SLB instance. This parameter is required when the status is advanced to Initial and the switch type is SLB. The instance type is determined by the prefix lb- or nlb-",
       "help_zh": "SLB 实例 ID；Initial+SLB 时必填（按前缀判型 lb-/nlb-）",
-      "importance_score": 0.333333333333,
       "location": "body",
       "name": "slb_id",
       "options": [
@@ -113,7 +109,6 @@
       "example": "SLB",
       "help_en": "The traffic switching method. This parameter is required when the status is advanced to Initial",
       "help_zh": "切流方式；Initial 推进时必填",
-      "importance_score": 0.333333333333,
       "location": "body",
       "name": "switch_type",
       "options": [
@@ -132,7 +127,6 @@
       "example": "Task",
       "help_en": "Required. The update target, which determines whether to advance the status or perform an engine operation",
       "help_zh": "必填。更新目标，决定走状态推进还是引擎操作",
-      "importance_score": 1.0,
       "location": "body",
       "name": "target",
       "options": [
@@ -199,7 +193,6 @@
       },
       "help_en": "The list of backend group bindings",
       "help_zh": "后端组绑定列表",
-      "importance_score": 0.333333333333,
       "location": "body",
       "name": "virtual_services",
       "options": [
@@ -285,7 +278,6 @@
     {
       "help_en": "The ID of the task. This is a path parameter and must belong to the current user",
       "help_zh": "任务 ID（path 参数），须属于当前用户",
-      "importance_score": 1.0,
       "name": "taskId",
       "position": "path",
       "required": false,

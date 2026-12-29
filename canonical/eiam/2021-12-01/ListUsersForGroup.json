@@ -84,7 +84,6 @@
       "example": "[\"ou_001\"]",
       "help_en": "The account IDs. You can specify up to 100 account IDs",
       "help_zh": "账户ID列表，列表元素最大数量不超过100",
-      "importance_score": 0.05,
       "location": "query",
       "name": "user_ids",
       "options": [
