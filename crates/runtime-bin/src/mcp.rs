@@ -201,6 +201,8 @@ impl ServerHandler for McpServer {
             signature_mode,
             timeout_secs,
             max_output_bytes: self.settings.max_output_kb.max(1) * 1024,
+            base_url: None,
+            auth: None,
         };
 
         match invoke(target, &params, &opts, region.as_deref()).await {

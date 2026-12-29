@@ -340,3 +340,105 @@ async fn region_id_auto_filled_from_common_region() {
     let pairs = parse_pairs(qs);
     assert!(pairs.contains(&("RegionId".to_string(), "cn-beijing".to_string())));
 }
+
+#[tokio::test]
+async fn generic_third_party_bearer_and_apikey_calls() {
+    // 1. Bearer + JSON body POST
+    let (base_url, rx) = start_mock_server(200, r#"{"ok":true,"items":[1,2]}"#).await;
+    let raw_api = r#"{
+        "name": "CreatePet",
+        "pathPattern": "/pets",
+        "operation": {"action": "CreatePet", "api_style": "ROA", "method": "POST", "url": "/pets", "req_body_type": "json"},
+        "parameters": [
+            {"name": "pet_name", "raw_name": "name", "type": "string", "location": "body", "required": true}
+        ]
+    }"#;
+    let api: ApiMeta = serde_json::from_str(raw_api).unwrap();
+    let target = ApiTarget {
+        dir: "petstore".into(),
+        product_code: "petstore".into(),
+        version: "1.0.0".into(),
+        api: Arc::new(api),
+        endpoint_ctx: Arc::new(EndpointContext::default()),
+    };
+    let mut params = Map::new();
+    params.insert("pet_name".into(), json!("旺财"));
+
+    let opts = InvokeOptions {
+        base_url: Some(format!("{}/v3", base_url)), // 带路径前缀的 base_url
+        auth: Some(meta_core::model::GenericAuth {
+            kind: "bearer".into(),
+            token: Some("my-third-party-token".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // 通用接口不需要阿里云凭证也能调
+    let res = invoke(&target, &params, &opts, None).await.unwrap();
+    assert_eq!(res.status, 200);
+    assert!(res.text.contains(r#""ok": true"#));
+
+    let captured = rx.await.unwrap();
+    assert_eq!(captured.method, "POST");
+    assert_eq!(captured.target, "/v3/pets", "base_url 带的路径前缀应与 API path 正确拼接");
+    assert_eq!(captured.headers.get("authorization").unwrap(), "Bearer my-third-party-token");
+    assert!(captured.headers.get("x-acs-action").is_none(), "通用接口绝不能带阿里云签名 header");
+    let body_v: serde_json::Value = serde_json::from_slice(&captured.body).unwrap();
+    assert_eq!(body_v["name"], json!("旺财"), "body 字段应按 raw_name 发送");
+
+    // 2. API Key in header + query param
+    let (base_url2, rx2) = start_mock_server(200, r#"{"result":"ok"}"#).await;
+    let raw_get = r#"{
+        "name": "SearchItems",
+        "operation": {"action": "SearchItems", "api_style": "ROA", "method": "GET", "url": "/search", "req_body_type": "json"},
+        "parameters": [
+            {"name": "q", "raw_name": "q", "type": "string", "location": "query", "required": true}
+        ]
+    }"#;
+    let api2: ApiMeta = serde_json::from_str(raw_get).unwrap();
+    let target2 = ApiTarget {
+        dir: "internal-svc".into(),
+        product_code: "internal-svc".into(),
+        version: "1.0.0".into(),
+        api: Arc::new(api2),
+        endpoint_ctx: Arc::new(EndpointContext::default()),
+    };
+    let mut p2 = Map::new();
+    p2.insert("q".into(), json!("hello world"));
+    let opts2 = InvokeOptions {
+        base_url: Some(base_url2.clone()),
+        auth: Some(meta_core::model::GenericAuth {
+            kind: "api_key".into(),
+            api_key: Some("secret-api-key-xyz".into()),
+            header_name: Some("X-Custom-Key".into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    invoke(&target2, &p2, &opts2, None).await.unwrap();
+    let c2 = rx2.await.unwrap();
+    assert_eq!(c2.headers.get("x-custom-key").unwrap(), "secret-api-key-xyz");
+    let (_, qs) = c2.target.split_once('?').unwrap();
+    assert!(qs.contains("q=hello%20world"));
+}
+
+#[tokio::test]
+async fn region_ssrf_injection_blocked() {
+    let raw_api = r#"{"name":"GetInfo","operation":{"api_style":"RPC","method":"POST"}}"#;
+    let api: ApiMeta = serde_json::from_str(raw_api).unwrap();
+    let target = ApiTarget {
+        dir: "demo".into(),
+        product_code: "demo".into(),
+        version: "1.0".into(),
+        api: Arc::new(api),
+        endpoint_ctx: Arc::new(EndpointContext { product_dir: "demo".into(), ..Default::default() }),
+    };
+    let opts = InvokeOptions {
+        credentials: Some(Credentials::new("ak", "sk", None)),
+        ..Default::default()
+    };
+    for bad in ["evil.com", "a.com@evil.com", "x/../y", "cn-hangzhou:8080", "a#b"] {
+        let err = invoke(&target, &Map::new(), &opts, Some(bad)).await.unwrap_err();
+        assert!(err.to_string().contains("非法 region"), "恶意 region 应被拦截: {bad}");
+    }
+}

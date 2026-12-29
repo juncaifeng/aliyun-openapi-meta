@@ -40,11 +40,15 @@ async fn http_mcp_auth_hot_reload_and_observability() {
         max_output_kb: 64,
         default_region: Some("cn-hangzhou".into()),
         credential_id: Some("env-default".into()),
+        expose_mode: "flat".into(),
+        hybrid_flat_count: 30,
         products: vec![ProductRule {
             product: "sts".into(),
             version: None,
             apis: vec!["GetCallerIdentity".into(), "AssumeRole".into()],
             exclude: vec![],
+            base_url: None,
+            auth: None,
         }],
     };
 
@@ -135,6 +139,8 @@ async fn http_mcp_auth_hot_reload_and_observability() {
         version: None,
         apis: vec!["GetCallerIdentity".into()],
         exclude: vec![],
+        base_url: None,
+        auth: None,
     }];
     let upd = client
         .put(format!("{base}/api/profiles/default"))

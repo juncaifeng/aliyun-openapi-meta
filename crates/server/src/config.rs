@@ -93,6 +93,12 @@ pub struct ProductRule {
     pub apis: Vec<String>,
     #[serde(default)]
     pub exclude: Vec<String>,
+    /// 自定义固定 base_url（配置后走通用 HTTP 调用，不使用阿里云签名/域名规则）
+    #[serde(default)]
+    pub base_url: Option<String>,
+    /// 通用 HTTP 接口鉴权配置（token/api_key/password 返回前端时会脱敏）
+    #[serde(default)]
+    pub auth: Option<meta_core::model::GenericAuth>,
 }
 
 impl ProductRule {
@@ -149,6 +155,11 @@ pub struct ProfileConfig {
     pub credential_id: Option<String>,
     #[serde(default)]
     pub products: Vec<ProductRule>,
+    /// 工具暴露模式：flat（全部平铺） | meta（仅 3 个检索元工具） | hybrid（常用平铺 + 元工具检索长尾）
+    #[serde(default = "default_expose_mode")]
+    pub expose_mode: String,
+    #[serde(default = "default_hybrid_count")]
+    pub hybrid_flat_count: usize,
 }
 
 fn default_true() -> bool {
@@ -156,6 +167,12 @@ fn default_true() -> bool {
 }
 fn default_max_kb() -> usize {
     64
+}
+fn default_expose_mode() -> String {
+    "flat".to_string()
+}
+fn default_hybrid_count() -> usize {
+    30
 }
 
 impl ProfileConfig {
@@ -170,6 +187,17 @@ impl ProfileConfig {
         }
         if self.products.is_empty() {
             return Err("请至少为一个产品配置 API 规则".to_string());
+        }
+        let em = self.expose_mode.to_ascii_lowercase();
+        if !matches!(em.as_str(), "flat" | "meta" | "hybrid") {
+            return Err("expose_mode 必须是 flat、meta 或 hybrid".to_string());
+        }
+        for r in &self.products {
+            if let Some(bu) = &r.base_url {
+                if !bu.is_empty() && !(bu.starts_with("http://") || bu.starts_with("https://")) {
+                    return Err(format!("产品 '{}' 的 base_url 必须以 http:// 或 https:// 开头", r.product));
+                }
+            }
         }
         Ok(())
     }
@@ -256,6 +284,8 @@ pub fn default_profile() -> ProfileConfig {
                 version: None,
                 apis: vec!["GetCallerIdentity".into()],
                 exclude: vec![],
+                base_url: None,
+                auth: None,
             },
             ProductRule {
                 product: "ecs".into(),
@@ -266,8 +296,12 @@ pub fn default_profile() -> ProfileConfig {
                     "DescribeSecurityGroups".into(),
                 ],
                 exclude: vec![],
+                base_url: None,
+                auth: None,
             },
         ],
+        expose_mode: "flat".to_string(),
+        hybrid_flat_count: 30,
     }
 }
 
@@ -314,6 +348,8 @@ impl ServerConfig {
                                 version: pf.version,
                                 apis: pf.apis.unwrap_or_else(|| vec!["*".into()]),
                                 exclude: pf.exclude,
+                                base_url: None,
+                                auth: None,
                             });
                         }
                         c.profiles = vec![ProfileConfig {
@@ -327,6 +363,8 @@ impl ServerConfig {
                             default_region: None,
                             credential_id: Some("env-default".into()),
                             products,
+                            expose_mode: "flat".to_string(),
+                            hybrid_flat_count: 30,
                         }];
                     }
                 }
@@ -366,5 +404,51 @@ impl ServerConfig {
         Credentials::from_env()
             .map(|c| (c, None))
             .ok_or_else(|| format!("未找到凭证配置 '{}' 且环境变量凭证未设置", id))
+    }
+}
+
+/// 对返回给前端的 Profile 中的第三方鉴权密钥做脱敏
+pub fn mask_auth(a: &Option<meta_core::model::GenericAuth>) -> Option<meta_core::model::GenericAuth> {
+    a.as_ref().map(|x| {
+        let mut m = x.clone();
+        for field in [&mut m.token, &mut m.api_key, &mut m.password] {
+            if let Some(s) = field {
+                if !s.is_empty() {
+                    *s = "******".to_string();
+                }
+            }
+        }
+        m
+    })
+}
+
+pub fn mask_profile_auth(p: &ProfileConfig) -> ProfileConfig {
+    let mut out = p.clone();
+    for r in &mut out.products {
+        r.auth = mask_auth(&r.auth);
+    }
+    out
+}
+
+fn keep_old_if_masked(new_f: &mut Option<String>, old_f: &Option<String>) {
+    let cur = new_f.as_deref().unwrap_or("");
+    if cur.is_empty() || cur == "******" {
+        *new_f = old_f.clone();
+    }
+}
+
+/// 保存配置时，把前端传回的掩码/空密钥替换回服务端已保存的原密钥
+pub fn merge_profile_auth_secrets(new_p: &mut ProfileConfig, old_p: &ProfileConfig) {
+    for r in &mut new_p.products {
+        if let Some(old_r) = old_p.products.iter().find(|x| x.product.eq_ignore_ascii_case(&r.product)) {
+            if let Some(new_a) = &mut r.auth {
+                let old_a = &old_r.auth;
+                if let Some(old_a) = old_a {
+                    keep_old_if_masked(&mut new_a.token, &old_a.token);
+                    keep_old_if_masked(&mut new_a.api_key, &old_a.api_key);
+                    keep_old_if_masked(&mut new_a.password, &old_a.password);
+                }
+            }
+        }
     }
 }

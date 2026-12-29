@@ -1,8 +1,20 @@
+export interface GenericAuth {
+  kind: string;
+  token?: string | null;
+  header_name?: string | null;
+  query_name?: string | null;
+  api_key?: string | null;
+  username?: string | null;
+  password?: string | null;
+}
+
 export interface ProductRule {
   product: string;
   version?: string | null;
   apis: string[];
   exclude: string[];
+  base_url?: string | null;
+  auth?: GenericAuth | null;
 }
 
 export interface Profile {
@@ -16,6 +28,8 @@ export interface Profile {
   default_region?: string | null;
   credential_id?: string | null;
   products: ProductRule[];
+  expose_mode: string;
+  hybrid_flat_count: number;
 }
 
 export interface ProfileSummary {
@@ -122,4 +136,14 @@ export interface StatsData {
   enabled_profiles: number;
   tool_total: number;
   active_calls: number;
+}
+export interface GlobalSearchItem {
+  tool_key: string;
+  product: string;
+  version: string;
+  action: string;
+  readonly: boolean;
+  description_zh: string;
+  importance_score: number;
+  required_params: string[];
 }

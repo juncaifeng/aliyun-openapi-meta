@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Trash2, Save, Wrench, Layers, Search, Copy, Check, Pencil, RefreshCw, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Save, Wrench, Layers, Search, Copy, Pencil, RefreshCw, AlertCircle, Globe, FileCode2 } from 'lucide-react';
 import { api } from '../api';
-import type { ApiItem, Bootstrap, ProductItem, ProductRule, Profile, ProfileSummary } from '../types';
+import type { ApiItem, Bootstrap, GlobalSearchItem, ProductItem, ProductRule, Profile, ProfileSummary } from '../types';
+import { GlobalSearchModal, OpenApiImportModal } from '../components/ProfilesExtras';
 import { Badge, Modal, Toggle } from '../components/ui';
 import { toast } from '../utils';
 import { getMcpBaseUrl } from './Dashboard';
@@ -32,7 +33,9 @@ function emptyProfile(): Profile {
     max_output_kb: 64,
     default_region: null,
     credential_id: 'env-default',
-    products: [{ product: 'ecs', version: null, apis: ['Describe*'], exclude: [] }],
+    products: [{ product: 'ecs', version: null, apis: ['Describe*'], exclude: [], base_url: null, auth: null }],
+    expose_mode: 'flat',
+    hybrid_flat_count: 30,
   };
 }
 
@@ -48,10 +51,14 @@ export function ProfilesPage({
   const [draft, setDraft] = useState<Profile | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [preview, setPreview] = useState<{ tool_count: number; tools: { name: string; description: string }[]; warnings: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ tool_count: number; total_whitelist_apis?: number; tools: { name: string; description: string }[]; warnings: string[] } | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [editingRuleIdx, setEditingRuleIdx] = useState<number | null>(null);
   const [ruleModalOpen, setRuleModalOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [openApiImportOpen, setOpenApiImportOpen] = useState(false);
+  const [metaReloading, setMetaReloading] = useState(false);
+  const [metaVersionTick, setMetaVersionTick] = useState(0);
   const previewTimer = useRef<number | null>(null);
 
   const loadSummaries = async () => {
@@ -89,7 +96,7 @@ export function ProfilesPage({
     return () => {
       if (previewTimer.current) window.clearTimeout(previewTimer.current);
     };
-  }, [draft]);
+  }, [draft, metaVersionTick]);
 
   const selectProfile = (id: string) => {
     setIsNew(false);
@@ -244,7 +251,39 @@ export function ProfilesPage({
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 border-t border-slate-100 pt-3">
                 <Toggle label="启用此配置档" checked={draft.enabled} onChange={(v) => setDraft({ ...draft, enabled: v })} />
                 <Toggle label="只读模式（拦截写 API）" description="按元数据 operation_type / method 判断" checked={draft.readonly} onChange={(v) => setDraft({ ...draft, readonly: v })} />
-                <Toggle label="注入可选 region 入参" checked={draft.include_region_param} onChange={(v) => setDraft({ ...draft, include_region_param: v })} />
+                <Toggle label="注入可选 region 入参" description="第三方 base_url 产品自动不注入" checked={draft.include_region_param} onChange={(v) => setDraft({ ...draft, include_region_param: v })} />
+              </div>
+
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <div className="text-xs font-medium text-slate-700">工具暴露方式（接口数量多时的模型查找策略）</div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  {[
+                    { key: 'flat', title: '平铺模式 (flat)', desc: '白名单接口全部作为独立工具列出。适合 ≤100 个精选接口，调用最直接。' },
+                    { key: 'meta', title: '检索网关 (meta)', desc: '仅暴露 search_tools / get_tool_schema / call_tool 3 个工具，模型先搜再调。适合数百到数万接口。' },
+                    { key: 'hybrid', title: '混合模式 (hybrid)', desc: '常用接口直接平铺，同时提供检索元工具覆盖全部长尾接口。' },
+                  ].map((m) => {
+                    const active = (draft.expose_mode || 'flat') === m.key;
+                    return (
+                      <div
+                        key={m.key}
+                        onClick={() => setDraft({ ...draft, expose_mode: m.key })}
+                        className={`cursor-pointer rounded-lg border p-3 transition ${active ? 'border-blue-500 bg-blue-50/60 ring-1 ring-blue-500/30' : 'border-slate-200 hover:border-slate-300'}`}
+                      >
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                          <input type="radio" readOnly checked={active} className="accent-blue-600" /> {m.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">{m.desc}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {draft.expose_mode === 'hybrid' && (
+                  <div className="flex items-center gap-2 text-xs text-slate-600 pt-1">
+                    <span>直接平铺的高重要度常用接口数量上限：</span>
+                    <input type="number" min={1} max={200} value={draft.hybrid_flat_count ?? 30} onChange={(e) => setDraft({ ...draft, hybrid_flat_count: Number(e.target.value) || 30 })} className="w-20 rounded border border-slate-300 px-2 py-1 text-xs" />
+                    <span className="text-slate-400">（其余接口通过元工具 search_tools 搜索调用）</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -255,15 +294,43 @@ export function ProfilesPage({
                   <h4 className="font-semibold text-slate-800 text-sm">产品与 API 白名单规则</h4>
                   <p className="text-xs text-slate-500 mt-0.5">配置档只暴露这里指定范围内的接口，支持精确 API 名与通配符（如 Describe*）。</p>
                 </div>
-                <button
-                  onClick={() => {
-                    setEditingRuleIdx(null);
-                    setRuleModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-1.5 text-xs font-medium"
-                >
-                  <Plus className="w-3.5 h-3.5" /> 添加产品 / 接口
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={async () => {
+                      setMetaReloading(true);
+                      try {
+                        const r = await api.reloadMeta();
+                        toast(r.message);
+                        setMetaVersionTick((x) => x + 1);
+                        await onRefresh();
+                      } catch (e: any) {
+                        toast(e.message || '刷新失败', 'error');
+                      } finally {
+                        setMetaReloading(false);
+                      }
+                    }}
+                    disabled={metaReloading}
+                    title="手工在 canonical/ 下新增或修改元数据 JSON 后点此刷新缓存，无需重启后端"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1.5 text-xs font-medium"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${metaReloading ? 'animate-spin' : ''}`} /> 刷新元数据
+                  </button>
+                  <button onClick={() => setGlobalSearchOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1.5 text-xs font-medium">
+                    <Globe className="w-3.5 h-3.5" /> 全局搜索接口
+                  </button>
+                  <button onClick={() => setOpenApiImportOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 px-2.5 py-1.5 text-xs font-medium">
+                    <FileCode2 className="w-3.5 h-3.5" /> 导入 OpenAPI
+                  </button>
+                  <button
+                    onClick={() => {
+                      setEditingRuleIdx(null);
+                      setRuleModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-1.5 text-xs font-medium"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> 添加产品 / 接口
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2.5">
@@ -279,6 +346,10 @@ export function ProfilesPage({
                         <div className="flex items-center gap-2">
                           <Badge tone="blue">{r.product}</Badge>
                           <span className="text-xs text-slate-500 font-mono">版本: {r.version || '默认推荐版本'}</span>
+                          {r.base_url && (
+                            <Badge tone="indigo">自定义源 {r.base_url.replace(/^https?:\/\//, '').slice(0, 32)}</Badge>
+                          )}
+                          {r.auth && r.auth.kind !== 'none' && <Badge tone="slate">鉴权: {r.auth.kind}</Badge>}
                         </div>
                         <div className="mt-1.5 text-xs text-slate-600 font-mono truncate max-w-2xl">{patternSummary}</div>
                         {r.exclude.length > 0 && (
@@ -317,7 +388,11 @@ export function ProfilesPage({
                   {preview ? (
                     <div className="flex items-center gap-2">
                       <Wrench className="w-4 h-4 text-blue-600" />
-                      <span>实时预览：将暴露 <span className="font-bold text-blue-700 text-sm">{preview.tool_count}</span> 个 MCP 工具</span>
+                      <span>
+                        {(draft.expose_mode || 'flat') !== 'flat'
+                          ? <>白名单匹配 <span className="font-bold text-slate-800 text-sm">{preview.total_whitelist_apis ?? '-'}</span> 个 API → 当前对模型暴露 <span className="font-bold text-blue-700 text-sm">{preview.tool_count}</span> 个工具</>
+                          : <>实时预览：将暴露 <span className="font-bold text-blue-700 text-sm">{preview.tool_count}</span> 个 MCP 工具</>}
+                      </span>
                       {preview.tool_count > 0 && (
                         <button onClick={() => setShowTools(!showTools)} className="text-blue-600 underline text-xs">
                           {showTools ? '收起列表' : '查看工具名'}
@@ -358,7 +433,7 @@ export function ProfilesPage({
 
       <RuleEditorModal
         open={ruleModalOpen}
-        initial={editingRuleIdx !== null && draft ? draft.products[editingRuleIdx] : { product: '', version: null, apis: [], exclude: [] }}
+        initial={editingRuleIdx !== null && draft ? draft.products[editingRuleIdx] : { product: '', version: null, apis: [], exclude: [], base_url: null, auth: null }}
         onClose={() => setRuleModalOpen(false)}
         onSave={(rule) => {
           if (!draft) return;
@@ -373,6 +448,40 @@ export function ProfilesPage({
           }
           setDraft({ ...draft, products: next });
           setRuleModalOpen(false);
+        }}
+      />
+
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        onAddRule={(item: GlobalSearchItem) => {
+          if (!draft) return;
+          const next = JSON.parse(JSON.stringify(draft.products)) as ProductRule[];
+          const idx = next.findIndex((x) => x.product.toLowerCase() === item.product.toLowerCase());
+          if (idx >= 0) {
+            const r = next[idx];
+            r.exclude = (r.exclude || []).filter((e) => e !== item.action);
+            const isWildcardAll = r.apis.length === 1 && r.apis[0] === '*';
+            if (!isWildcardAll && !r.apis.includes(item.action)) {
+              r.apis = [...r.apis, item.action];
+            }
+          } else {
+            next.push({ product: item.product, version: item.version || null, apis: [item.action], exclude: [], base_url: null, auth: null });
+          }
+          setDraft({ ...draft, products: next });
+        }}
+      />
+      <OpenApiImportModal
+        open={openApiImportOpen}
+        onClose={() => setOpenApiImportOpen(false)}
+        onImported={(rule, count) => {
+          if (!draft) return;
+          const next = JSON.parse(JSON.stringify(draft.products)) as ProductRule[];
+          const idx = next.findIndex((x) => x.product.toLowerCase() === rule.product.toLowerCase());
+          if (idx >= 0) next[idx] = rule;
+          else next.push(rule);
+          setDraft({ ...draft, products: next });
+          toast(`已将导入的 ${count} 个接口加入配置草稿，请点击底部「保存并热生效」`);
         }}
       />
     </div>
@@ -402,6 +511,13 @@ function RuleEditorModal({
   const [selectedNames, setSelectedNames] = useState<string[]>(initial.apis || []);
   const [excludedNames, setExcludedNames] = useState<string[]>(initial.exclude || []);
   const [wildcardInput, setWildcardInput] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [authKind, setAuthKind] = useState('none');
+  const [tokenVal, setTokenVal] = useState('');
+  const [apiKeyVal, setApiKeyVal] = useState('');
+  const [headerName, setHeaderName] = useState('');
+  const [usernameVal, setUsernameVal] = useState('');
+  const [passwordVal, setPasswordVal] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -411,6 +527,13 @@ function RuleEditorModal({
     setApiQuery('');
     setKindFilter('all');
     setWildcardInput('');
+    setBaseUrl(initial.base_url || '');
+    setAuthKind(initial.auth?.kind || 'none');
+    setTokenVal(initial.auth?.token || '');
+    setApiKeyVal(initial.auth?.api_key || '');
+    setHeaderName(initial.auth?.header_name || '');
+    setUsernameVal(initial.auth?.username || '');
+    setPasswordVal(initial.auth?.password || '');
   }, [open, initial]);
 
   // 加载产品列表
@@ -633,6 +756,42 @@ function RuleEditorModal({
         </div>
       </div>
 
+      {/* 自定义第三方调用源与鉴权（可选） */}
+      <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2.5">
+        <div className="text-xs font-semibold text-slate-700">调用源与鉴权设置（默认走阿里云官方接口；仅当接第三方 HTTP 接口时填写）</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="固定 base_url（如 https://api.example.com/v1；留空 = 阿里云官方）" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+          {baseUrl.trim() ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-slate-600 shrink-0">鉴权:</span>
+              <select value={authKind} onChange={(e) => setAuthKind(e.target.value)} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                <option value="none">无鉴权</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="api_key">API Key</option>
+                <option value="basic">Basic Auth</option>
+              </select>
+            </div>
+          ) : (
+            <div className="text-[11px] text-slate-400 flex items-center">留空则使用阿里云地域 endpoint 与绑定的 AK 凭证签名</div>
+          )}
+        </div>
+        {baseUrl.trim() && authKind === 'bearer' && (
+          <input type="password" value={tokenVal} onChange={(e) => setTokenVal(e.target.value)} placeholder={tokenVal === '******' ? '已保存密钥，保持不变请不修改' : 'Bearer Token（留空保留原值）'} className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+        )}
+        {baseUrl.trim() && authKind === 'api_key' && (
+          <div className="grid grid-cols-2 gap-2">
+            <input type="password" value={apiKeyVal} onChange={(e) => setApiKeyVal(e.target.value)} placeholder="API Key 值" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+            <input value={headerName} onChange={(e) => setHeaderName(e.target.value)} placeholder="Header 名称（默认 X-API-Key）" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+          </div>
+        )}
+        {baseUrl.trim() && authKind === 'basic' && (
+          <div className="grid grid-cols-2 gap-2">
+            <input value={usernameVal} onChange={(e) => setUsernameVal(e.target.value)} placeholder="用户名" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+            <input type="password" value={passwordVal} onChange={(e) => setPasswordVal(e.target.value)} placeholder="密码" className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+          </div>
+        )}
+      </div>
+
       <div className="mt-5 pt-3 border-t border-slate-200 flex items-center justify-between">
         <div className="text-xs text-slate-500">
           目标产品：<span className="font-mono font-semibold text-slate-800">{selectedProduct?.dir || '(未选择)'}</span>
@@ -642,11 +801,24 @@ function RuleEditorModal({
           <button
             onClick={() => {
               if (!selectedProduct?.dir) { toast('请先选择产品', 'error'); return; }
+              let auth: any = null;
+              if (baseUrl.trim() && authKind !== 'none') {
+                auth = {
+                  kind: authKind,
+                  token: authKind === 'bearer' ? (tokenVal || null) : null,
+                  api_key: authKind === 'api_key' ? (apiKeyVal || null) : null,
+                  header_name: authKind === 'api_key' ? (headerName || null) : null,
+                  username: authKind === 'basic' ? (usernameVal || null) : null,
+                  password: authKind === 'basic' ? (passwordVal || null) : null,
+                };
+              }
               onSave({
                 product: selectedProduct.dir,
                 version: version || null,
                 apis: selectedNames.length === 0 ? ['*'] : selectedNames,
                 exclude: excludedNames,
+                base_url: baseUrl.trim() || null,
+                auth,
               });
             }}
             className="rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-2 text-xs font-medium text-white"

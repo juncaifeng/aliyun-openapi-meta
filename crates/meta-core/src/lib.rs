@@ -6,6 +6,7 @@ pub mod error;
 pub mod model;
 pub mod provider;
 pub mod schema;
+pub mod search;
 pub mod serialize;
 pub mod sign;
 

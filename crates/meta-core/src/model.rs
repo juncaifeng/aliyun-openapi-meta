@@ -415,3 +415,40 @@ pub fn is_readonly_api(api: &ApiMeta) -> bool {
         || op_type.eq_ignore_ascii_case("read")
         || method == "GET"
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GenericAuth {
+    /// none | bearer | api_key | basic
+    #[serde(default = "default_auth_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub token: Option<String>,
+    #[serde(default)]
+    pub header_name: Option<String>,
+    #[serde(default)]
+    pub query_name: Option<String>,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+fn default_auth_kind() -> String {
+    "none".to_string()
+}
+
+impl Default for GenericAuth {
+    fn default() -> Self {
+        Self {
+            kind: default_auth_kind(),
+            token: None,
+            header_name: None,
+            query_name: None,
+            api_key: None,
+            username: None,
+            password: None,
+        }
+    }
+}

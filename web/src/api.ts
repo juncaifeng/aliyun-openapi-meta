@@ -1,4 +1,5 @@
 import type {
+  GenericAuth, GlobalSearchItem, ProductRule,
   ApiItem, Bootstrap, CallRecord, CredentialInput, CredentialView, Profile,
   ProductItem, StatsData,
 } from './types';
@@ -88,6 +89,18 @@ export const api = {
     });
     return request<{ items: CallRecord[]; total: number }>(`/api/calls?${q.toString()}`);
   },
+
+  globalSearch: (q: string, product?: string, limit = 30) =>
+    request<{ items: GlobalSearchItem[]; total: number }>(
+      `/api/catalog/global-search?q=${encodeURIComponent(q)}&limit=${limit}${product ? `&product=${encodeURIComponent(product)}` : ''}`
+    ),
+  reloadMeta: () =>
+    request<{ ok: boolean; product_count: number; message: string }>('/api/meta/reload', { method: 'POST' }),
+  importOpenApi: (payload: { document: string; product_key: string; version?: string; base_url?: string; auth?: GenericAuth | null }) =>
+    request<{ ok: boolean; imported_count: number; warnings: string[]; rule: ProductRule }>('/api/openapi/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   debugInvoke: (payload: { product: string; api: string; version?: string; params: Record<string, unknown>; region?: string; credential_id?: string }) =>
     request<{ ok: boolean; duration_ms?: number; result?: string; message?: string; request_id?: string }>('/api/debug/invoke', {

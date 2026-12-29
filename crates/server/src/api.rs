@@ -101,7 +101,7 @@ pub async fn bootstrap(State(state): State<Arc<AppState>>) -> Response {
         },
         "allowed_hosts": allowed_hosts,
         "observability": obs,
-        "profiles": profiles,
+        "profiles": profiles.iter().map(crate::config::mask_profile_auth).collect::<Vec<_>>(),
         "credentials": creds_view,
     }))
     .into_response()
@@ -219,7 +219,7 @@ fn build_profile_summary(state: &AppState, p: &ProfileConfig) -> Value {
         }
     };
     json!({
-        "profile": p,
+        "profile": crate::config::mask_profile_auth(p),
         "tool_count": count,
         "warnings": warnings,
         "path": if p.id == "default" { "/mcp".to_string() } else { format!("/mcp/{}", p.id) },
@@ -272,7 +272,10 @@ pub async fn update_profile(
         let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
         let idx = cfg.profiles.iter().position(|x| x.id == id);
         match idx {
-            Some(i) => cfg.profiles[i] = p.clone(),
+            Some(i) => {
+                crate::config::merge_profile_auth_secrets(&mut p, &cfg.profiles[i]);
+                cfg.profiles[i] = p.clone();
+            }
             None => return err_json(StatusCode::NOT_FOUND, "配置档不存在"),
         }
     }
@@ -322,12 +325,13 @@ pub async fn preview_profile(
                 .collect();
             Json(json!({
                 "tool_count": rt.tools.len(),
+                "total_whitelist_apis": rt.total_whitelist_apis,
                 "tools": tools,
                 "warnings": rt.warnings,
             }))
             .into_response()
         }
-        Err(e) => Json(json!({ "tool_count": 0, "tools": [], "warnings": [e] })).into_response(),
+        Err(e) => Json(json!({ "tool_count": 0, "total_whitelist_apis": 0, "tools": [], "warnings": [e] })).into_response(),
     }
 }
 
@@ -722,5 +726,78 @@ pub async fn mcp_dispatch(
             Response::from_parts(parts, axum::body::Body::new(body))
         }
         Err(_) => err_json(StatusCode::INTERNAL_SERVER_ERROR, "MCP transport error"),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct GlobalSearchQuery {
+    pub q: Option<String>,
+    pub product: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub async fn global_search_apis(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<GlobalSearchQuery>,
+) -> Response {
+    let query = q.q.as_deref().unwrap_or("");
+    if query.trim().is_empty() && q.product.as_deref().unwrap_or("").is_empty() {
+        return Json(json!({ "items": [], "total": 0 })).into_response();
+    }
+    let candidates = match state.meta_store.search_index_entries() {
+        Ok(c) => c,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let (total, items) = meta_core::search::search_candidates(&candidates, query, q.product.as_deref(), q.limit.unwrap_or(30).clamp(1, 50), true);
+    Json(json!({ "items": items, "total": total })).into_response()
+}
+
+pub async fn reload_meta_cache(State(state): State<Arc<AppState>>) -> Response {
+    state.meta_store.clear_cache();
+    state.registry.invalidate_all();
+    let count = state.meta_store.list_products().map(|v| v.len()).unwrap_or(0);
+    Json(json!({
+        "ok": true,
+        "product_count": count,
+        "message": format!("元数据缓存已刷新，当前共识别 {count} 个产品（含自定义目录）")
+    })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OpenApiImportReq {
+    pub document: String,
+    pub product_key: String,
+    pub version: Option<String>,
+    pub base_url: Option<String>,
+    pub auth: Option<meta_core::model::GenericAuth>,
+}
+
+pub async fn import_openapi(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<OpenApiImportReq>,
+) -> Response {
+    if body.document.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "请粘贴或上传 OpenAPI JSON/YAML 文档内容");
+    }
+    match crate::openapi_import::import_openapi_document(
+        &body.document,
+        &body.product_key,
+        body.version.as_deref(),
+        body.base_url.as_deref(),
+        body.auth,
+        &state.meta_dir,
+    ) {
+        Ok((rule, count, warnings, out_dir)) => {
+            state.meta_store.clear_cache();
+            state.registry.invalidate_all();
+            Json(json!({
+                "ok": true,
+                "imported_count": count,
+                "warnings": warnings,
+                "out_dir": out_dir,
+                "rule": rule
+            })).into_response()
+        }
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e),
     }
 }

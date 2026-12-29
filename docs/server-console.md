@@ -104,3 +104,53 @@ docker compose up -d
 - **生产环境务必开启 Token**：监听 `0.0.0.0` 时若不设 `ADMIN_TOKEN` 和 `MCP_AUTH_TOKEN`，网络上任何人都能读取/修改你的云配置并调用云 API。
 - **MCP 会话与配置热更新**：修改配置档白名单只会刷新工具注册表，不会销毁底层 MCP session；只有删除整个配置档才会终止该配置档的传输服务。
 - **数据卷权限**：容器内以非 root 用户 `app` (uid 10001) 运行，`/data` 目录已预置属主权限，使用 Docker 命名卷挂载时会自动继承。
+## 6. 高级能力：自定义元数据热加载、元工具检索与第三方 OpenAPI 接入
+
+### 6.1 自定义元数据热加载与目录自动扫描（免重启）
+
+- **手工往 `canonical/<产品目录>/<版本>/` 里放 `<Action>.json` 即可被识别**：
+  - 产品目录自动扫描：`canonical/` 下即使未登记在 `metadatas/products.json` 中的目录，也会出现在网页「选择产品」列表里。
+  - API 文件自动补全：即使手工新增的 `<Action>.json` 没有同步写进 `version.json` 的 `apis` map，服务也会扫描目录文件自动补全识别。
+- **改完磁盘 JSON 后免重启生效**：点击「配置档与工具」右上角的「**刷新元数据**」按钮（对应接口 `POST /api/meta/reload`），后端会清空内存中的 `version.json`、`<Api>.json` 和搜索索引缓存并重建工具表，**无需重启服务进程**。当前已连接的白名单 MCP 工具集自动热生效。
+
+### 6.2 工具接口多时的查找：三种工具暴露模式（`expose_mode`）
+
+在「配置档与工具」编辑页底部可选择当前配置档暴露给模型的方式：
+
+| 模式 | 对模型 `tools/list` 暴露的工具 | 适用场景 |
+|---|---|---|
+| **平铺 `flat`（默认）** | 白名单内全部接口（每个接口一个独立 tool） | 几十到一百个精选接口，模型直接挑用，一次调用到位 |
+| **检索网关 `meta`** | **仅 3 个元工具**：`search_tools`、`get_tool_schema`、`call_tool` | 数百到上万个接口，模型先搜再调，绝不撑爆上下文 |
+| **混合 `hybrid`** | 重要度（`importance_score`）最高的前 N 个接口平铺 + 3 个检索元工具 | 常用接口一步到位，长尾接口通过搜索覆盖（可配平铺数量上限 `hybrid_flat_count`） |
+
+**元工具使用流程（模型自动执行）**：
+1. `search_tools({ query: "交换机", product?: "vpc", limit?: 10 })` → 返回匹配接口的 `tool_key`、`action`、中文说明、必填参数列表（严格受配置档白名单与只读规则约束）。
+2. `get_tool_schema({ tool_name: "vpc_describe_vswitches" })` → 按需获取完整 `input_schema` 参数说明。
+3. `call_tool({ tool_name: "vpc_describe_vswitches", params: {...}, region?: "cn-hangzhou" })` → 走统一的 `meta-core` 序列化、签名、只读安全闸与凭证调用，调用结果照常计入观测日志。
+
+**中文搜索召回策略**（复用实战验证策略）：自动过滤「查询/列表/详情/信息」等停用词、去空白匹配（「ECI 实例」命中「ECI实例」）、内置中英文运维同义词词典（实例↔instance、交换机↔vswitch、安全组↔securitygroup、云盘↔disk 等），AND 严格匹配为 0 时自动降级宽松打分；结合官方 `importance_score` 与「同分时短接口名优先」排序，让主列表接口排在子资源接口前。
+
+### 6.3 控制台跨产品全局工具搜索
+
+点击「配置档与工具 → 产品与 API 白名单规则 → **全局搜索接口**」（接口 `GET /api/catalog/global-search?q=...`）：
+- 一次性跨全部 366+ 个产品目录搜索接口（首次构建内存索引，之后毫秒级响应）。
+- 按关键词命中度与 `importance_score` 排序，显示只读/写预估标签与重要度。
+- 每条结果支持「**加入白名单**」（自动合并到当前配置档草稿中对应产品的 `apis` 列表并去重排除项，点「保存并热生效」生效）与「**试调**」（直接弹出在线调试窗口输入参数发起真实调用）。
+
+### 6.4 接入通用第三方 OpenAPI 3.0 接口
+
+在「配置档与工具」点击「**导入 OpenAPI**」（接口 `POST /api/openapi/import`）：
+1. **粘贴或上传 OpenAPI 3.0 JSON / YAML 文档**（支持 `$ref` 解析、`servers` URL 读取、`requestBody` JSON 字段展开为 body 参数、`schema` 嵌套 properties/items 展开）。
+2. 系统自动写入本地 canonical 目录：`canonical/<产品标识>/<版本>/<Action>.json` 并生成/更新 `version.json`，**同时配置该产品规则的 `base_url`**。
+3. **配置鉴权方式（`auth`）**：支持 `none`（无鉴权）、`bearer`（Bearer Token）、`api_key`（自定义 Header 或 Query 参数名）、`basic`（Basic Auth）。
+4. **安全机制**：
+   - `base_url` 与鉴权密钥由管理员在配置档中固定配置，**模型调用工具时只能传业务参数，不能修改目标服务器地址**（防 SSRF 内网探测）。
+   - 非阿里云接口的请求**绝不附带阿里云 V1/V3 签名 header**，只走通用 HTTP + 指定鉴权头；第三方接口自动不注入公共 `region` 参数。
+   - 返回给前端的配置列表中，`token`/`api_key`/`password` 自动显示为 `******`；再次保存配置时后端自动识别掩码并保留服务端真实密钥。
+   - 第三方接口的调用同样实时记录在「调用观测」页（含 HTTP 状态码、错误响应和脱敏参数），可直接重放调试。
+
+### 6.5 阿里云调用引擎的安全与兼容加固
+
+- **region 防 SSRF 注入**：严格校验 `region` 只能包含字母、数字和连字符 `-`，阻止 `region` 携带 `@`、`/`、`:` 等字符拼接出非预期域名。
+- **阿里云域名白名单**：默认解析出的非本机回环 endpoint 必须以 `.aliyuncs.com` 结尾，防止篡改元数据把带签名的请求发往外部服务器（本机 `127.0.0.1` Mock 调试和管理员显式 `--endpoint` 除外）。
+- **HTTP 方法兼容**：自动处理 `GET|POST` 写法；当标 `GET` 的接口被服务端以 `UnsupportedHTTPMethod` 拒绝时自动改用 `POST` 重试一次（重试会按 POST 重新签名）。

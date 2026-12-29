@@ -385,6 +385,8 @@ pub async fn run(store: MetaStore, default_lang: Option<String>) -> Result<()> {
         signature_mode,
         timeout_secs: timeout,
         max_output_bytes: 0,
+        base_url: None,
+        auth: None,
     };
 
     match invoke(&target, &params, &opts, None).await {

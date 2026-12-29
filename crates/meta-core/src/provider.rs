@@ -24,6 +24,7 @@ pub struct ApiListItem {
     pub description_zh: Option<String>,
     pub description_en: Option<String>,
     pub deprecated: bool,
+    pub importance_score: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +48,7 @@ pub struct DirInner {
     summaries: Vec<ProductSummary>,
     version_cache: Mutex<HashMap<String, Arc<VersionMeta>>>,
     api_cache: Mutex<HashMap<String, Arc<ApiMeta>>>,
+    search_index: Mutex<Option<Vec<crate::search::SearchCandidate>>>,
 }
 
 pub struct BundleIndex {
@@ -82,6 +84,7 @@ impl MetaStore {
             summaries,
             version_cache: Mutex::new(HashMap::new()),
             api_cache: Mutex::new(HashMap::new()),
+            search_index: Mutex::new(None),
         })))
     }
 
@@ -125,6 +128,28 @@ impl MetaStore {
                                 versions,
                             });
                         }
+                    }
+                }
+                // 合并扫描 canonical/ 下未登记在 products.json 里的自定义产品目录
+                if let Ok(rd) = std::fs::read_dir(inner.root.join("canonical")) {
+                    for e in rd.filter_map(|x| x.ok()) {
+                        if !e.path().is_dir() { continue; }
+                        let dir = e.file_name().to_string_lossy().to_string();
+                        if out.iter().any(|x: &ProductInfo| x.dir.eq_ignore_ascii_case(&dir)) {
+                            continue;
+                        }
+                        let mut versions = self.list_version_dirs_raw(&dir);
+                        versions.reverse(); // 字典序最新的版本放前面
+                        let default_version = versions.first().cloned();
+                        out.push(ProductInfo {
+                            dir: dir.clone(),
+                            code: dir,
+                            name_zh: None,
+                            name_en: None,
+                            api_style: "rpc".into(),
+                            default_version,
+                            versions,
+                        });
                     }
                 }
                 Ok(out)
@@ -354,22 +379,35 @@ impl MetaStore {
                     .iter()
                     .map(|(name, b)| api_list_item_from_brief(name, b))
                     .collect();
-                // 若 version.json 为空，退而扫描目录文件名
-                if out.is_empty() {
-                    let dir_path = inner.root.join("canonical").join(&rv.dir).join(&rv.version);
-                    if let Ok(rd) = std::fs::read_dir(&dir_path) {
-                        for e in rd.filter_map(|x| x.ok()) {
-                            let fname = e.file_name().to_string_lossy().to_string();
-                            if !fname.ends_with(".json") || fname == "version.json" {
-                                continue;
-                            }
-                            let stem = fname.trim_end_matches(".json").to_string();
+                // 扫描磁盘目录，把未在 version.json 中索引但实际存在的 API JSON 也补充进来
+                let dir_path = inner.root.join("canonical").join(&rv.dir).join(&rv.version);
+                if let Ok(rd) = std::fs::read_dir(&dir_path) {
+                    for e in rd.filter_map(|x| x.ok()) {
+                        let fname = e.file_name().to_string_lossy().to_string();
+                        if !fname.ends_with(".json") || fname == "version.json" {
+                            continue;
+                        }
+                        let stem = fname.trim_end_matches(".json").to_string();
+                        if out.iter().any(|i| i.name.eq_ignore_ascii_case(&stem)) {
+                            continue;
+                        }
+                        if let Ok(at) = self.get_api(&rv.dir, &stem, Some(&rv.version)) {
+                            out.push(ApiListItem {
+                                cmd_name: at.api.effective_cmd_name(),
+                                name: at.api.name.clone(),
+                                description_zh: at.api.description_zh.clone(),
+                                description_en: at.api.description_en.clone(),
+                                deprecated: at.api.deprecated,
+                                importance_score: 0.0,
+                            });
+                        } else {
                             out.push(ApiListItem {
                                 cmd_name: crate::model::to_kebab_case(&stem),
                                 name: stem,
                                 description_zh: None,
                                 description_en: None,
                                 deprecated: false,
+                                importance_score: 0.0,
                             });
                         }
                     }
@@ -387,6 +425,7 @@ impl MetaStore {
                         description_zh: a.description_zh.clone(),
                         description_en: a.description_en.clone(),
                         deprecated: a.deprecated,
+                        importance_score: 0.0,
                     })
                     .collect()
             },
@@ -441,15 +480,46 @@ impl MetaStore {
                     .join(&rv.dir)
                     .join(&rv.version)
                     .join(format!("{stem}.json"));
-                if !path.is_file() {
-                    return Err(Error::msg(format!(
-                        "在产品 '{}' 版本 '{}' 中未找到接口 '{}'（查找路径: {}）",
-                        rv.dir,
-                        rv.version,
-                        api_name_or_cmd,
-                        path.display()
-                    )));
-                }
+                let path = if path.is_file() {
+                    path
+                } else {
+                    // 尝试在磁盘文件中按 name 或 cmd_name 模糊匹配（覆盖未写进 version.json 的手工文件）
+                    let dir_path = inner.root.join("canonical").join(&rv.dir).join(&rv.version);
+                    let mut found_path = None;
+                    if let Ok(rd) = std::fs::read_dir(&dir_path) {
+                        for e in rd.filter_map(|x| x.ok()) {
+                            let fname = e.file_name().to_string_lossy().to_string();
+                            if !fname.ends_with(".json") || fname == "version.json" { continue; }
+                            let fpath = e.path();
+                            let pkey = fpath.to_string_lossy().to_string();
+                            let cached = inner.api_cache.lock().unwrap_or_else(|er| er.into_inner()).get(&pkey).cloned();
+                            let meta_opt = if let Some(c) = cached {
+                                Some(c)
+                            } else if let Ok(txt) = std::fs::read_to_string(&fpath) {
+                                serde_json::from_str::<ApiMeta>(&txt).ok().map(|m| {
+                                    let arc = Arc::new(m);
+                                    inner.api_cache.lock().unwrap_or_else(|er| er.into_inner()).insert(pkey, arc.clone());
+                                    arc
+                                })
+                            } else { None };
+                            if let Some(am) = meta_opt {
+                                if am.name.eq_ignore_ascii_case(want) || am.effective_cmd_name().eq_ignore_ascii_case(&want_kebab) {
+                                    found_path = Some(fpath);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    match found_path {
+                        Some(fp) => fp,
+                        None => {
+                            return Err(Error::msg(format!(
+                                "在产品 '{}' 版本 '{}' 中未找到接口 '{}'（查找路径: {}）",
+                                rv.dir, rv.version, api_name_or_cmd, path.display()
+                            )));
+                        }
+                    }
+                };
                 let pkey = path.to_string_lossy().to_string();
                 if let Some(a) = inner
                     .api_cache
@@ -515,6 +585,97 @@ impl MetaStore {
             }
         }
     }
+
+    /// 清空磁盘元数据缓存（version.json / Api.json / 全局搜索索引），用于手工修改磁盘 JSON 后免重启热加载。
+    pub fn clear_cache(&self) {
+        if let MetaStore::Dir(inner) = self {
+            inner.version_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            inner.api_cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            *inner.search_index.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+
+    /// 跨产品全局搜索候选索引（缓存 version.json 摘要，首次构建后驻留内存，clear_cache 时失效）。
+    pub fn search_index_entries(&self) -> Result<Vec<crate::search::SearchCandidate>> {
+        match self {
+            MetaStore::Dir(inner) => {
+                {
+                    let guard = inner.search_index.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(v) = &*guard {
+                        return Ok(v.clone());
+                    }
+                }
+                let products = self.list_products()?;
+                let mut out = Vec::new();
+                for p in products {
+                    let Some(ver) = p.default_version.clone() else { continue };
+                    if let Ok(vm) = self.dir_version_meta(inner, &p.dir, &ver) {
+                        for (api_name, b) in &vm.apis {
+                            let cmd = b.cmd_name.clone().unwrap_or_else(|| crate::model::to_kebab_case(api_name));
+                            let tool_key = format!("{}_{}", p.dir, cmd.replace('-', "_").to_ascii_lowercase());
+                            let ro = api_name.starts_with("Describe") || api_name.starts_with("List") || api_name.starts_with("Get") || api_name.starts_with("Query") || api_name.starts_with("Search");
+                            let desc = b.description_zh.clone().or_else(|| b.description_en.clone()).unwrap_or_default();
+                            out.push(crate::search::SearchCandidate {
+                                product: p.dir.clone(),
+                                product_name_zh: p.name_zh.clone().unwrap_or_default(),
+                                version: ver.clone(),
+                                api_name: api_name.clone(),
+                                tool_key,
+                                description_zh: desc,
+                                importance_score: b.importance_score.unwrap_or(0.0),
+                                readonly: ro,
+                                required_params: Vec::new(),
+                            });
+                        }
+                    }
+                    // 补充未在 version.json 索引的手工文件
+                    if let Ok((_rv, items)) = self.list_apis(&p.dir, Some(&ver)) {
+                        for it in items {
+                            if out.iter().any(|c: &crate::search::SearchCandidate| c.product == p.dir && c.api_name.eq_ignore_ascii_case(&it.name)) {
+                                continue;
+                            }
+                            if let Ok(at) = self.get_api(&p.dir, &it.name, Some(&ver)) {
+                                out.push(crate::search::SearchCandidate {
+                                    product: p.dir.clone(),
+                                    product_name_zh: p.name_zh.clone().unwrap_or_default(),
+                                    version: ver.clone(),
+                                    api_name: it.name,
+                                    tool_key: format!("{}_{}", p.dir, it.cmd_name.replace('-', "_")),
+                                    description_zh: it.description_zh.unwrap_or_default(),
+                                    importance_score: 0.0,
+                                    readonly: crate::model::is_readonly_api(&at.api),
+                                    required_params: Vec::new(),
+                                });
+                            }
+                        }
+                    }
+                }
+                *inner.search_index.lock().unwrap_or_else(|e| e.into_inner()) = Some(out.clone());
+                Ok(out)
+            }
+            MetaStore::Bundle(b) => {
+                let mut out = Vec::new();
+                for p in &b.payload.products {
+                    for v in &p.versions {
+                        for a in &v.apis {
+                            out.push(crate::search::SearchCandidate {
+                                product: p.dir.clone(),
+                                product_name_zh: p.name_zh.clone().unwrap_or_default(),
+                                version: v.version.clone(),
+                                api_name: a.name.clone(),
+                                tool_key: crate::schema::tool_name_for(&p.dir, a),
+                                description_zh: a.description_zh.clone().or_else(|| a.description_en.clone()).unwrap_or_default(),
+                                importance_score: 0.0,
+                                readonly: crate::model::is_readonly_api(a),
+                                required_params: Vec::new(),
+                            });
+                        }
+                    }
+                }
+                Ok(out)
+            }
+        }
+    }
 }
 
 fn api_list_item_from_brief(name: &str, b: &ApiBrief) -> ApiListItem {
@@ -528,5 +689,6 @@ fn api_list_item_from_brief(name: &str, b: &ApiBrief) -> ApiListItem {
         description_zh: b.description_zh.clone(),
         description_en: b.description_en.clone(),
         deprecated: b.deprecated,
+        importance_score: b.importance_score.unwrap_or(0.0),
     }
 }

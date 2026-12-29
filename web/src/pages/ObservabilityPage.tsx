@@ -41,27 +41,36 @@ export function ObservabilityPage({ bootstrap }: { bootstrap: Bootstrap }) {
     if (!live) return;
     const ctrl = new AbortController();
     setLiveStatus('connecting');
-    streamCallEvents(
-      (rec) => {
-        setFreshIds((prev) => new Set(prev).add(rec.id));
-        setTotal((t) => t + 1);
-        if (offset === 0) {
-          setItems((prev) => {
-            const filtered =
-              (profile === '__all__' || rec.profile === profile || profile === 'debug-console') &&
-              (!tool || rec.tool_name.toLowerCase().includes(tool.toLowerCase())) &&
-              (success === '__all__' || String(rec.success) === success);
-            if (!filtered) return prev;
-            return [rec, ...prev].slice(0, limit);
-          });
-        }
-      },
-      (connected, err) => {
-        setLiveStatus(connected ? 'connected' : err ? 'error' : 'connecting');
-      },
-      ctrl.signal
-    );
-    return () => ctrl.abort();
+    const onRecord = (rec: CallRecord) => {
+      setFreshIds((prev) => new Set(prev).add(rec.id));
+      setTotal((t) => t + 1);
+      if (offset === 0) {
+        setItems((prev) => {
+          const filtered =
+            (profile === '__all__' || rec.profile === profile || profile === 'debug-console') &&
+            (!tool || rec.tool_name.toLowerCase().includes(tool.toLowerCase())) &&
+            (success === '__all__' || String(rec.success) === success);
+          if (!filtered) return prev;
+          return [rec, ...prev].slice(0, limit);
+        });
+      }
+    };
+    const onStatus = (connected: boolean, err?: string) => {
+      setLiveStatus(connected ? 'connected' : err ? 'error' : 'connecting');
+    };
+    let cancelled = false;
+    const runLoop = async () => {
+      while (!ctrl.signal.aborted && !cancelled) {
+        await streamCallEvents(onRecord, onStatus, ctrl.signal);
+        if (ctrl.signal.aborted || cancelled) break;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    };
+    runLoop();
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
   }, [live, offset, profile, tool, success]);
 
   return (
