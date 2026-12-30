@@ -15,6 +15,8 @@ export interface ProductRule {
   exclude: string[];
   base_url?: string | null;
   auth?: GenericAuth | null;
+  locked?: boolean;
+  unlocked_apis?: string[] | null;
 }
 
 export interface Profile {
@@ -37,6 +39,7 @@ export interface ProfileSummary {
   tool_count: number;
   warnings: string[];
   path: string;
+  config_version?: number;
 }
 
 export interface CredentialView {
@@ -47,6 +50,7 @@ export interface CredentialView {
   has_secret: boolean;
   profile_name?: string | null;
   has_security_token: boolean;
+  last_verified_at_ms?: number | null;
 }
 
 export interface CredentialInput {
@@ -67,6 +71,7 @@ export interface ObservabilityConfig {
 
 export interface Bootstrap {
   version: string;
+  config_version?: number;
   server: {
     host: string;
     port: number;
@@ -107,6 +112,14 @@ export interface ApiItem {
   kind_hint: 'read' | 'write';
 }
 
+export interface CallTiming {
+  precheck_ms: number;
+  serialize_ms: number;
+  sign_ms: number;
+  network_ms: number;
+  network_executed: boolean;
+}
+
 export interface CallRecord {
   id: string;
   timestamp_ms: number;
@@ -124,6 +137,12 @@ export interface CallRecord {
   request_id?: string | null;
   truncated: boolean;
   response_preview?: string | null;
+  timing?: CallTiming | null;
+}
+
+export interface ErrorCodeCount {
+  code: string;
+  count: number;
 }
 
 export interface StatsData {
@@ -136,7 +155,57 @@ export interface StatsData {
   enabled_profiles: number;
   tool_total: number;
   active_calls: number;
+  error_codes?: ErrorCodeCount[];
 }
+
+export interface MatchedDetail {
+  product: string;
+  action: string;
+  tool_key: string;
+  risk: 'read' | 'write' | 'high';
+  readonly: boolean;
+  description: string;
+  importance_score: number;
+  param_count: number;
+}
+
+export interface PreviewResult {
+  tool_count: number;
+  total_whitelist_apis?: number;
+  pool_total?: number;
+  readonly_skipped_count?: number;
+  matched_details?: MatchedDetail[];
+  whitelist_matches?: Record<string, string[]>;
+  tools: { name: string; description: string }[];
+  warnings: string[];
+}
+
+export interface SessionItem {
+  session_key: string;
+  session_id_masked: string;
+  profile_id: string;
+  client_name: string;
+  client_version: string;
+  connected_at_ms: number;
+  last_seen_ms: number;
+  synced_version: number;
+  online: boolean;
+  status: 'synced' | 'syncing' | string;
+}
+
+export interface HistoryItem {
+  id: string;
+  version: number;
+  timestamp_ms: number;
+  action: string;
+  profile_id?: string | null;
+  profile_name?: string | null;
+  diff_summary: string[];
+  profiles_snapshot: Profile[];
+  has_profile_snapshot: boolean;
+  matches_current: boolean;
+}
+
 export interface GlobalSearchItem {
   tool_key: string;
   product: string;
@@ -146,4 +215,23 @@ export interface GlobalSearchItem {
   description_zh: string;
   importance_score: number;
   required_params: string[];
+}
+
+export interface OpenApiPreviewOp {
+  key: string;
+  method: string;
+  path: string;
+  action: string;
+  description: string;
+  param_count: number;
+  is_read_only: boolean;
+  exists_on_disk: boolean;
+}
+
+export interface OpenApiPreviewResp {
+  title: string;
+  version: string;
+  base_url: string;
+  product_key: string;
+  operations: OpenApiPreviewOp[];
 }

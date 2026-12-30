@@ -81,8 +81,10 @@ pub async fn bootstrap(State(state): State<Arc<AppState>>) -> Response {
     let has_ak_env = std::env::var("ALIBABA_CLOUD_ACCESS_KEY_ID").map(|s| !s.is_empty()).unwrap_or(false)
         && std::env::var("ALIBABA_CLOUD_ACCESS_KEY_SECRET").map(|s| !s.is_empty()).unwrap_or(false);
 
+    let cfg_ver = state.config.read().unwrap_or_else(|e| e.into_inner()).config_version;
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
+        "config_version": cfg_ver,
         "server": {
             "host": state.listen_host,
             "port": state.listen_port,
@@ -244,6 +246,7 @@ pub async fn create_profile(
     if let Err(e) = p.validate() {
         return err_json(StatusCode::BAD_REQUEST, e);
     }
+    let old_profiles = state.config.read().unwrap_or_else(|e| e.into_inner()).profiles.clone();
     {
         let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
         if cfg.profiles.iter().any(|x| x.id == p.id) {
@@ -251,12 +254,15 @@ pub async fn create_profile(
         }
         cfg.profiles.push(p.clone());
     }
-    if let Err(e) = state.persist_config() {
-        return err_json(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    let new_ver = match state.save_config_and_audit("create_profile", Some(p.id.clone()), &old_profiles) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
     state.registry.invalidate(&p.id);
     state.mcp_manager.notify_tools_changed();
-    Json(build_profile_summary(&state, &p)).into_response()
+    let mut summary = build_profile_summary(&state, &p);
+    summary["config_version"] = json!(new_ver);
+    Json(summary).into_response()
 }
 
 pub async fn update_profile(
@@ -268,6 +274,7 @@ pub async fn update_profile(
     if let Err(e) = p.validate() {
         return err_json(StatusCode::BAD_REQUEST, e);
     }
+    let old_profiles = state.config.read().unwrap_or_else(|e| e.into_inner()).profiles.clone();
     {
         let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
         let idx = cfg.profiles.iter().position(|x| x.id == id);
@@ -279,20 +286,22 @@ pub async fn update_profile(
             None => return err_json(StatusCode::NOT_FOUND, "配置档不存在"),
         }
     }
-    if let Err(e) = state.persist_config() {
-        return err_json(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    let new_ver = match state.save_config_and_audit("save_profile", Some(id.clone()), &old_profiles) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
     state.registry.invalidate(&id);
-    // 注意：这里不能移除 StreamableHttpService，否则已连接的 MCP session 会丢失！
-    // 仅失效工具缓存即可，ProfileMcpHandler 下一次 list_tools/call_tool 会自动使用最新配置。
     state.mcp_manager.notify_tools_changed();
-    Json(build_profile_summary(&state, &p)).into_response()
+    let mut summary = build_profile_summary(&state, &p);
+    summary["config_version"] = json!(new_ver);
+    Json(summary).into_response()
 }
 
 pub async fn delete_profile(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
+    let old_profiles = state.config.read().unwrap_or_else(|e| e.into_inner()).profiles.clone();
     {
         let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
         if cfg.profiles.len() <= 1 {
@@ -302,9 +311,12 @@ pub async fn delete_profile(
     }
     state.registry.invalidate(&id);
     state.mcp_manager.remove_service(&id);
-    let _ = state.persist_config();
+    let new_ver = match state.save_config_and_audit("delete_profile", Some(id.clone()), &old_profiles) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
     state.mcp_manager.notify_tools_changed();
-    Json(json!({ "ok": true })).into_response()
+    Json(json!({ "ok": true, "config_version": new_ver })).into_response()
 }
 
 pub async fn preview_profile(
@@ -326,6 +338,10 @@ pub async fn preview_profile(
             Json(json!({
                 "tool_count": rt.tools.len(),
                 "total_whitelist_apis": rt.total_whitelist_apis,
+                "pool_total": rt.pool_total,
+                "readonly_skipped_count": rt.readonly_skipped_count,
+                "matched_details": rt.matched_details,
+                "whitelist_matches": rt.whitelist_matches,
                 "tools": tools,
                 "warnings": rt.warnings,
             }))
@@ -424,6 +440,7 @@ pub async fn test_credential(
     State(state): State<Arc<AppState>>,
     Json(body): Json<TestCredentialReq>,
 ) -> Response {
+    let body_cid_for_verify = body.credential_id.clone().or_else(|| body.credential.as_ref().map(|c| c.id.clone()));
     let cred_entry = if let Some(mut c) = body.credential {
         if c.access_key_secret.as_deref().unwrap_or("").is_empty() {
             let cfg = state.config.read().unwrap_or_else(|e| e.into_inner());
@@ -448,6 +465,7 @@ pub async fn test_credential(
                 access_key_secret: None,
                 security_token: None,
                 profile_name: None,
+                last_verified_at_ms: None,
             },
         }
     };
@@ -469,8 +487,29 @@ pub async fn test_credential(
         ..Default::default()
     };
     match invoke(&target, &Map::new(), &opts, None).await {
-        Ok(out) => Json(json!({ "ok": true, "message": "凭证验证通过", "result": out.text })).into_response(),
-        Err(e) => Json(json!({ "ok": false, "message": e.to_string() })).into_response(),
+        Ok(out) => {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
+            let cid_opt = body_cid_for_verify;
+            if let Some(cid) = cid_opt {
+                let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
+                if let Some(entry) = cfg.credentials.iter_mut().find(|x| x.id == cid) {
+                    entry.last_verified_at_ms = Some(now_ms);
+                }
+                drop(cfg);
+                let _ = state.persist_config();
+            }
+            Json(json!({ "ok": true, "message": "凭证验证通过", "result": out.text, "verified_at_ms": now_ms })).into_response()
+        }
+        Err(e) => {
+            let (status, code) = match &e {
+                meta_core::Error::Api { status, code, .. } => (Some(*status), code.clone()),
+                _ => (None, None),
+            };
+            Json(json!({ "ok": false, "message": e.to_string(), "error_code": code, "http_status": status })).into_response()
+        }
     }
 }
 
@@ -518,12 +557,15 @@ pub async fn update_settings(
             state.observability.update_config(o);
         }
     }
-    if let Err(e) = state.persist_config() {
-        return err_json(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    let old_profiles = state.config.read().unwrap_or_else(|e| e.into_inner()).profiles.clone();
+    let new_ver = match state.save_config_and_audit("settings", None, &old_profiles) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
     state.mcp_manager.reload_transport_settings();
     Json(json!({
         "ok": true,
+        "config_version": new_ver,
         "admin_auth_enabled": state.admin_token().is_some(),
         "mcp_auth_enabled": state.mcp_auth_token().is_some(),
     }))
@@ -535,7 +577,8 @@ pub async fn query_calls(
     Query(q): Query<CallQuery>,
 ) -> Response {
     let (items, total) = state.observability.query(&q);
-    Json(json!({ "items": items, "total": total })).into_response()
+    let error_codes = state.observability.error_code_counts(8);
+    Json(json!({ "items": items, "total": total, "error_codes": error_codes })).into_response()
 }
 
 pub async fn stream_calls(State(state): State<Arc<AppState>>) -> Response {
@@ -583,6 +626,7 @@ pub async fn stats(State(state): State<Arc<AppState>>) -> Response {
         "enabled_profiles": enabled_profiles,
         "tool_total": tool_total,
         "active_calls": state.active_calls.load(std::sync::atomic::Ordering::Relaxed),
+        "error_codes": state.observability.error_code_counts(8),
     }))
     .into_response()
 }
@@ -596,6 +640,8 @@ pub struct DebugInvokeReq {
     pub region: Option<String>,
     pub credential_id: Option<String>,
     pub profile_id: Option<String>,
+    pub base_url: Option<String>,
+    pub auth: Option<meta_core::model::GenericAuth>,
 }
 
 pub async fn debug_invoke(
@@ -607,27 +653,54 @@ pub async fn debug_invoke(
         Ok(t) => t,
         Err(e) => return err_json(StatusCode::BAD_REQUEST, e.to_string()),
     };
-    let (cred_id, prof_region) = {
+    // 解析第三方 base_url / auth（优先请求携带，其次匹配的配置档规则；掩码密钥用服务端已保存值补齐）
+    let (custom_base, custom_auth, cred_id, prof_region, prof_max_kb) = {
         let cfg = state.config.read().unwrap_or_else(|e| e.into_inner());
-        let cid = req.credential_id.clone().or_else(|| {
-            req.profile_id
-                .as_ref()
-                .and_then(|pid| cfg.profiles.iter().find(|p| &p.id == pid))
-                .and_then(|p| p.credential_id.clone())
-        });
-        let pr = req.profile_id.as_ref().and_then(|pid| {
-            cfg.profiles
-                .iter()
-                .find(|p| &p.id == pid)
-                .and_then(|p| p.default_region.clone())
-        });
-        (cid, pr)
+        let prof = req.profile_id.as_ref().and_then(|pid| cfg.profiles.iter().find(|p| &p.id == pid));
+        let rule_from_prof = prof.and_then(|p| p.products.iter().find(|r| r.product.eq_ignore_ascii_case(&req.product))).cloned();
+        let rule_any = cfg.profiles.iter().flat_map(|p| p.products.iter()).find(|r| {
+            r.product.eq_ignore_ascii_case(&req.product) && r.base_url.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
+        }).cloned();
+            let matched_rule = rule_from_prof.or(rule_any);
+
+        let bu = req.base_url.clone().filter(|s| !s.trim().is_empty())
+            .or_else(|| matched_rule.as_ref().and_then(|r| r.base_url.clone()).filter(|s| !s.trim().is_empty()));
+        let mut au = req.auth.clone().or_else(|| matched_rule.as_ref().and_then(|r| r.auth.clone()));
+        if let (Some(new_a), Some(old_a)) = (au.as_mut(), matched_rule.as_ref().and_then(|r| r.auth.as_ref())) {
+            crate::config::keep_old_if_masked(&mut new_a.token, &old_a.token);
+            crate::config::keep_old_if_masked(&mut new_a.api_key, &old_a.api_key);
+            crate::config::keep_old_if_masked(&mut new_a.password, &old_a.password);
+        }
+        let cid = req.credential_id.clone().or_else(|| prof.and_then(|p| p.credential_id.clone()));
+        let pr = prof.and_then(|p| p.default_region.clone());
+        let mk = prof.map(|p| p.max_output_kb.max(1) * 1024).unwrap_or(128 * 1024);
+        (bu, au, cid, pr, mk)
     };
-    let (cred, profile_region) = {
+
+    let region = req.region.or(prof_region);
+
+    let opts = if let Some(bu) = custom_base {
+        InvokeOptions {
+            credentials: None,
+            region: None,
+            timeout_secs: 30,
+            max_output_bytes: prof_max_kb.min(4 * 1024 * 1024),
+            base_url: Some(bu),
+            auth: custom_auth,
+            ..Default::default()
+        }
+    } else {
         let cfg = state.config.read().unwrap_or_else(|e| e.into_inner());
-        match cfg.resolve_credential(cred_id.as_deref()) {
+        let (cred, _pr) = match cfg.resolve_credential(cred_id.as_deref()) {
             Ok(v) => v,
             Err(e) => return Json(json!({ "ok": false, "message": format!("凭证错误: {e}") })).into_response(),
+        };
+        InvokeOptions {
+            credentials: Some(cred),
+            region: region.clone(),
+            timeout_secs: 30,
+            max_output_bytes: prof_max_kb.min(4 * 1024 * 1024),
+            ..Default::default()
         }
     };
 
@@ -637,17 +710,16 @@ pub async fn debug_invoke(
         _ => return err_json(StatusCode::BAD_REQUEST, "params 必须是 JSON 对象"),
     };
 
-    let region = req.region.or(prof_region).or(profile_region);
-    let opts = InvokeOptions {
-        credentials: Some(cred),
-        region: region.clone(),
-        timeout_secs: 30,
-        max_output_bytes: 128 * 1024,
-        ..Default::default()
-    };
 
-    let result = invoke(&target, &params_map, &opts, region.as_deref()).await;
+    let (result, bt) = meta_core::client::invoke_traced(&target, &params_map, &opts, region.as_deref()).await;
     let duration_ms = start.elapsed().as_millis() as u64;
+    let call_timing = Some(crate::observability::CallTiming {
+        precheck_ms: duration_ms.saturating_sub(bt.network_ms + bt.sign_ms + bt.serialize_ms),
+        serialize_ms: bt.serialize_ms,
+        sign_ms: bt.sign_ms,
+        network_ms: bt.network_ms,
+        network_executed: bt.network_attempted,
+    });
 
     match result {
         Ok(out) => {
@@ -667,7 +739,7 @@ pub async fn debug_invoke(
                 error_code: None,
                 request_id: out.request_id.clone(),
                 truncated: out.truncated,
-                response_preview: Some(out.text.clone()),
+                response_preview: Some(out.text.clone()), timing: call_timing.clone(),
             });
             Json(json!({ "ok": true, "duration_ms": duration_ms, "result": out.text, "request_id": out.request_id })).into_response()
         }
@@ -689,12 +761,12 @@ pub async fn debug_invoke(
                 duration_ms,
                 success: false,
                 http_status: status,
-                error_code: code,
-                request_id: req_id,
+                error_code: code.clone(),
+                request_id: req_id.clone(),
                 truncated: false,
-                response_preview: Some(e.to_string()),
+                response_preview: Some(e.to_string()), timing: call_timing.clone(),
             });
-            Json(json!({ "ok": false, "duration_ms": duration_ms, "message": e.to_string() })).into_response()
+            Json(json!({ "ok": false, "duration_ms": duration_ms, "message": e.to_string(), "error_code": code.clone(), "http_status": status, "request_id": req_id.clone() })).into_response()
         }
     }
 }
@@ -764,12 +836,19 @@ pub async fn reload_meta_cache(State(state): State<Arc<AppState>>) -> Response {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct SelectedOp {
+    pub key: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct OpenApiImportReq {
     pub document: String,
     pub product_key: String,
     pub version: Option<String>,
     pub base_url: Option<String>,
     pub auth: Option<meta_core::model::GenericAuth>,
+    pub selected: Option<Vec<SelectedOp>>,
 }
 
 pub async fn import_openapi(
@@ -786,6 +865,7 @@ pub async fn import_openapi(
         body.base_url.as_deref(),
         body.auth,
         &state.meta_dir,
+        body.selected.map(|v| v.into_iter().map(|s| (s.key, s.name)).collect()),
     ) {
         Ok((rule, count, warnings, out_dir)) => {
             state.meta_store.clear_cache();
@@ -799,5 +879,126 @@ pub async fn import_openapi(
             })).into_response()
         }
         Err(e) => err_json(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+
+pub async fn openapi_preview(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<Value>,
+) -> Response {
+    let doc = body.get("document").and_then(|v| v.as_str()).unwrap_or("");
+    if doc.trim().is_empty() {
+        return err_json(StatusCode::BAD_REQUEST, "请提供 OpenAPI 文档内容");
+    }
+    let pk = body.get("product_key").and_then(|v| v.as_str()).unwrap_or("custom-api");
+    let ver = body.get("version").and_then(|v| v.as_str());
+    let bu = body.get("base_url").and_then(|v| v.as_str());
+    match crate::openapi_import::preview_openapi(doc, pk, ver, bu, &state.meta_dir) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+pub async fn sessions_list(State(state): State<Arc<AppState>>) -> Response {
+    let cfg_ver = state.config.read().unwrap_or_else(|e| e.into_inner()).config_version;
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut list = Vec::new();
+    {
+        let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        for s in map.values() {
+            // 展示最近 30 分钟内有活动的会话
+            if now - s.last_seen_ms > 30 * 60 * 1000 { continue; }
+            let online = now - s.last_seen_ms <= 10 * 60 * 1000;
+            let status = if s.last_synced_version >= cfg_ver { "synced" } else { "syncing" };
+            let sid_short = if s.session_key.len() >= 13 { format!("{}…{}", &s.session_key[..8], &s.session_key[s.session_key.len()-4..]) } else { s.session_key.clone() };
+            list.push(json!({
+                "session_key": s.session_key,
+                "session_id_masked": sid_short,
+                "profile_id": s.profile_id,
+                "client_name": s.client_name,
+                "client_version": s.client_version,
+                "connected_at_ms": s.connected_at_ms,
+                "last_seen_ms": s.last_seen_ms,
+                "synced_version": s.last_synced_version,
+                "online": online,
+                "status": status,
+            }));
+        }
+    }
+    list.sort_by(|a, b| b["last_seen_ms"].as_i64().cmp(&a["last_seen_ms"].as_i64()));
+    Json(json!({ "config_version": cfg_ver, "sessions": list })).into_response()
+}
+
+pub async fn config_history(State(state): State<Arc<AppState>>) -> Response {
+    let (profiles, ver) = {
+        let cfg = state.config.read().unwrap_or_else(|e| e.into_inner());
+        (cfg.profiles.clone(), cfg.config_version)
+    };
+    Json(json!({
+        "items": state.history.list(&profiles),
+        "current_config_version": ver,
+    })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RollbackReq {
+    pub history_id: String,
+    pub profile_id: String,
+}
+
+pub async fn config_rollback(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<RollbackReq>,
+) -> Response {
+    let snap = match state.history.find_snapshot_profile(&body.history_id, &body.profile_id) {
+        Ok(p) => p,
+        Err(e) => return err_json(StatusCode::BAD_REQUEST, e),
+    };
+    let old_profiles = state.config.read().unwrap_or_else(|e| e.into_inner()).profiles.clone();
+    {
+        let mut cfg = state.config.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(idx) = cfg.profiles.iter().position(|p| p.id == snap.id) {
+            cfg.profiles[idx] = snap.clone();
+        } else {
+            cfg.profiles.push(snap.clone());
+        }
+    }
+    let new_ver = match state.save_config_and_audit("rollback", Some(snap.id.clone()), &old_profiles) {
+        Ok(v) => v,
+        Err(e) => return err_json(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
+    state.registry.invalidate(&snap.id);
+    state.mcp_manager.notify_tools_changed();
+    Json(json!({ "ok": true, "config_version": new_ver })).into_response()
+}
+
+
+#[derive(Debug, Deserialize)]
+pub struct ApiSchemaQuery {
+    pub product: String,
+    pub api: String,
+    pub version: Option<String>,
+}
+
+pub async fn api_schema_detail(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<ApiSchemaQuery>,
+) -> Response {
+    match state.meta_store.get_api(&q.product, &q.api, q.version.as_deref()) {
+        Ok(t) => {
+            let schema = meta_core::schema::api_to_input_schema(&t.api, true, "zh");
+            Json(json!({
+                "dir": t.dir,
+                "product_code": t.product_code,
+                "version": t.version,
+                "name": t.api.name,
+                "cmd_name": t.api.effective_cmd_name(),
+                "tool_key": meta_core::schema::tool_name_for(&t.dir, &t.api),
+                "description": t.api.description_zh.clone().or_else(|| t.api.description_en.clone()).unwrap_or_default(),
+                "input_schema": schema,
+            })).into_response()
+        }
+        Err(e) => err_json(StatusCode::BAD_REQUEST, e.to_string()),
     }
 }

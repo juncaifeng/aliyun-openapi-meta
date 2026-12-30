@@ -1,307 +1,457 @@
-import { useEffect, useRef, useState } from 'react';
-import { Activity, Pause, Play, RefreshCw, Search, Terminal, PlayCircle } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, streamCallEvents } from '../api';
-import type { Bootstrap, CallRecord } from '../types';
-import { Badge, Drawer, Toggle } from '../components/ui';
-import { formatFullTime, formatTime, prettyJsonMaybe, toast } from '../utils';
+import { useConsole } from '../context/ConsoleContext';
+import type { CallRecord } from '../types';
+import { Icon } from '../components/Icon';
+import { formatTime } from '../utils';
 
-export function ObservabilityPage({ bootstrap }: { bootstrap: Bootstrap }) {
-  const [items, setItems] = useState<CallRecord[]>([]);
-  const [total, setTotal] = useState(0);
-  const [offset, setOffset] = useState(0);
+interface FilterShape {
+  profile: string;
+  success: string;
+  tool: string;
+  errorCode: string;
+}
+
+interface BookmarkItem {
+  id: string;
+  name: string;
+  f: FilterShape;
+  builtin?: boolean;
+}
+
+const BUILTIN_BOOKMARKS: BookmarkItem[] = [
+  { id: 'bm-fail', name: '仅看失败', builtin: true, f: { profile: '__all__', success: 'false', tool: '', errorCode: '' } },
+  { id: 'bm-debug', name: '在线调试记录', builtin: true, f: { profile: 'debug-console', success: '__all__', tool: '', errorCode: '' } },
+  { id: 'bm-instance', name: '实例相关工具', builtin: true, f: { profile: '__all__', success: '__all__', tool: 'instance', errorCode: '' } },
+];
+
+const BM_STORAGE_KEY = 'amcp-obs-bookmarks-v1';
+const PAGE_SIZE = 20;
+
+function loadCustomBookmarks(): BookmarkItem[] {
+  try {
+    const raw = localStorage.getItem(BM_STORAGE_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string' && x.f);
+  } catch { return []; }
+}
+
+function saveCustomBookmarks(items: BookmarkItem[]) {
+  try {
+    localStorage.setItem(BM_STORAGE_KEY, JSON.stringify(items.map(({ id, name, f }) => ({ id, name, f }))));
+  } catch { /* ignore */ }
+}
+
+function sameFilter(a: FilterShape, b: FilterShape): boolean {
+  return a.profile === b.profile && a.success === b.success && a.tool.trim() === b.tool.trim() && a.errorCode === b.errorCode;
+}
+
+export function ObservabilityPage() {
+  const { bootstrap, setCallDrawer, callsRevision } = useConsole();
+
+  const [toolInput, setToolInput] = useState('');
+  const [debouncedTool, setDebouncedTool] = useState('');
   const [profile, setProfile] = useState('__all__');
-  const [tool, setTool] = useState('');
   const [success, setSuccess] = useState('__all__');
-  const [live, setLive] = useState(true);
-  const [liveStatus, setLiveStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
-  const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
-  const [selected, setSelected] = useState<CallRecord | null>(null);
+  const [errorCode, setErrorCode] = useState('');
+  const [page, setPage] = useState(1);
+
+  const [records, setRecords] = useState<CallRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [errorCodes, setErrorCodes] = useState<{ code: string; count: number }[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const limit = 30;
+  const [livePaused, setLivePaused] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
+  const [sseNote, setSseNote] = useState<string>('正在连接实时流...');
+  const [newIds, setNewIds] = useState<Record<string, boolean>>({});
 
-  const load = async () => {
+  const [customBms, setCustomBms] = useState<BookmarkItem[]>(loadCustomBookmarks);
+  const [bmFormOpen, setBmFormOpen] = useState(false);
+  const [bmName, setBmName] = useState('');
+
+  // 防抖服务端工具过滤 + 本地即时过滤双保险
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedTool(toolInput), 180);
+    return () => clearTimeout(t);
+  }, [toolInput]);
+
+  const latestQueryRef = useRef(0);
+  const fetchList = useCallback(async () => {
+    const qid = ++latestQueryRef.current;
     setLoading(true);
     try {
-      const r = await api.queryCalls({ limit, offset, profile, tool, success });
-      setItems(r.items);
-      setTotal(r.total);
-    } catch (e: any) {
-      toast(e.message || '加载日志失败', 'error');
-    } finally {
-      setLoading(false);
+      const r = await api.queryCalls({
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        profile: profile === '__all__' ? undefined : profile,
+        success: success === '__all__' ? undefined : success,
+        tool: debouncedTool.trim() || undefined,
+        error_code: errorCode || undefined,
+      });
+      if (qid === latestQueryRef.current) {
+        setRecords(r.items);
+        setTotal(r.total);
+        setErrorCodes(r.error_codes || []);
+      }
+    } catch { /* 401 等由全局处理 */ } finally {
+      if (qid === latestQueryRef.current) setLoading(false);
     }
+  }, [page, profile, success, debouncedTool, errorCode]);
+
+  useEffect(() => {
+    fetchList();
+  }, [fetchList, callsRevision]);
+
+  // Dashboard「查看失败记录」等外部预设筛选事件
+  useEffect(() => {
+    const h = (e: Event) => {
+      const d = (e as CustomEvent).detail || {};
+      if (d.success !== undefined) setSuccess(d.success || '__all__');
+      if (d.profile !== undefined) setProfile(d.profile || '__all__');
+      if (d.tool !== undefined) setToolInput(d.tool || '');
+      if (d.errorCode !== undefined) setErrorCode(d.errorCode || '');
+      setPage(1);
+    };
+    window.addEventListener('obs-preset-filter', h);
+    return () => window.removeEventListener('obs-preset-filter', h);
+  }, []);
+
+  // SSE 实时流（自动重连，暂停时断开，最新过滤条件通过 ref 读取）
+  const filterRef = useRef({ page, profile, success, toolInput, errorCode });
+  filterRef.current = { page, profile, success, toolInput, errorCode };
+
+  useEffect(() => {
+    if (livePaused) {
+      setSseConnected(false);
+      setSseNote('实时流已暂停');
+      return;
+    }
+    let active = true;
+    const ctrl = new AbortController();
+    let reconnectTimer: number | null = null;
+    let retryDelay = 1500;
+
+    const connect = async () => {
+      if (!active || ctrl.signal.aborted) return;
+      await streamCallEvents(
+        (rec) => {
+          if (!active) return;
+          retryDelay = 1500;
+          const f = filterRef.current;
+          setTotal((t) => t + 1);
+          if (!rec.success && rec.error_code) {
+            setErrorCodes((prev) => {
+              const found = prev.find((e) => e.code === rec.error_code);
+              if (found) return prev.map((e) => (e.code === rec.error_code ? { ...e, count: e.count + 1 } : e));
+              return [{ code: rec.error_code!, count: 1 }, ...prev].slice(0, 8);
+            });
+          }
+          if (f.page !== 1) return;
+          // 按当前筛选条件决定是否插入当前页
+          if (f.profile !== '__all__' && rec.profile !== f.profile) return;
+          if (f.success !== '__all__' && String(rec.success) !== f.success) return;
+          if (f.errorCode && rec.error_code !== f.errorCode) return;
+          if (f.toolInput.trim() && !`${rec.tool_name} ${rec.action} ${rec.product}`.toLowerCase().includes(f.toolInput.trim().toLowerCase())) return;
+
+          setRecords((prev) => {
+            if (prev.some((r) => r.id === rec.id)) return prev;
+            return [rec, ...prev].slice(0, PAGE_SIZE);
+          });
+          setNewIds((prev) => ({ ...prev, [rec.id]: true }));
+          setTimeout(() => {
+            setNewIds((prev) => {
+              const n = { ...prev };
+              delete n[rec.id];
+              return n;
+            });
+          }, 1900);
+        },
+        (connected, errMsg) => {
+          if (!active) return;
+          setSseConnected(connected);
+          if (connected) setSseNote('实时流已连接（SSE）');
+          else setSseNote(errMsg ? `实时流断开（${errMsg}），${Math.round(retryDelay / 1000)}s 后自动重连...` : `实时流连接中断，${Math.round(retryDelay / 1000)}s 后自动重连...`);
+        },
+        ctrl.signal
+      );
+      if (active && !ctrl.signal.aborted) {
+        reconnectTimer = window.setTimeout(() => {
+          retryDelay = Math.min(retryDelay * 1.5, 10000);
+          connect();
+        }, retryDelay);
+      }
+    };
+    connect();
+
+    return () => {
+      active = false;
+      ctrl.abort();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+    };
+  }, [livePaused]);
+
+  const currentFilter: FilterShape = { profile, success, tool: toolInput, errorCode };
+  const allBookmarks = [...BUILTIN_BOOKMARKS, ...customBms];
+
+  const applyBookmark = (bm: BookmarkItem) => {
+    setProfile(bm.f.profile);
+    setSuccess(bm.f.success);
+    setToolInput(bm.f.tool);
+    setDebouncedTool(bm.f.tool);
+    setErrorCode(bm.f.errorCode);
+    setPage(1);
   };
 
-  useEffect(() => {
-    load();
-  }, [offset, profile, success]);
+  const resetFilters = () => {
+    setToolInput(''); setDebouncedTool('');
+    setProfile('__all__'); setSuccess('__all__'); setErrorCode('');
+    setPage(1);
+  };
 
-  useEffect(() => {
-    if (!live) return;
-    const ctrl = new AbortController();
-    setLiveStatus('connecting');
-    const onRecord = (rec: CallRecord) => {
-      setFreshIds((prev) => new Set(prev).add(rec.id));
-      setTotal((t) => t + 1);
-      if (offset === 0) {
-        setItems((prev) => {
-          const filtered =
-            (profile === '__all__' || rec.profile === profile || profile === 'debug-console') &&
-            (!tool || rec.tool_name.toLowerCase().includes(tool.toLowerCase())) &&
-            (success === '__all__' || String(rec.success) === success);
-          if (!filtered) return prev;
-          return [rec, ...prev].slice(0, limit);
-        });
-      }
-    };
-    const onStatus = (connected: boolean, err?: string) => {
-      setLiveStatus(connected ? 'connected' : err ? 'error' : 'connecting');
-    };
-    let cancelled = false;
-    const runLoop = async () => {
-      while (!ctrl.signal.aborted && !cancelled) {
-        await streamCallEvents(onRecord, onStatus, ctrl.signal);
-        if (ctrl.signal.aborted || cancelled) break;
-        await new Promise((r) => setTimeout(r, 2000));
-      }
-    };
-    runLoop();
-    return () => {
-      cancelled = true;
-      ctrl.abort();
-    };
-  }, [live, offset, profile, tool, success]);
+  const saveBookmark = () => {
+    const name = bmName.trim();
+    if (!name) return;
+    const item: BookmarkItem = { id: `bm-${Date.now().toString(36)}`, name: name.slice(0, 24), f: currentFilter };
+    const next = [...customBms, item];
+    setCustomBms(next);
+    saveCustomBookmarks(next);
+    setBmName('');
+    setBmFormOpen(false);
+  };
+
+  const removeBookmark = (id: string) => {
+    const next = customBms.filter((b) => b.id !== id);
+    setCustomBms(next);
+    saveCustomBookmarks(next);
+  };
+
+  // 当前页即时工具名二次过滤（在服务端返回基础上做到按键即时响应）
+  const visibleRecords = useMemo(() => {
+    const q = toolInput.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((r) => `${r.tool_name} ${r.action} ${r.product}`.toLowerCase().includes(q));
+  }, [records, toolInput]);
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filteredSuccessCount = visibleRecords.filter((r) => r.success).length;
+  const rateText = visibleRecords.length > 0 ? `${Math.round((filteredSuccessCount / visibleRecords.length) * 100)}%` : '—';
+  const maxDur = Math.max(1, ...visibleRecords.map((r) => r.duration_ms));
+
+  const profileOptions = [
+    ...(bootstrap?.profiles || []).map((p) => ({ id: p.id, label: `${p.name} (${p.id})` })),
+    { id: 'debug-console', label: '在线调试 (debug-console)' },
+  ];
+
+  const activeTags: { key: string; label: string; clear: () => void }[] = [];
+  if (profile !== '__all__') activeTags.push({ key: 'pf', label: `配置档：${profile}`, clear: () => { setProfile('__all__'); setPage(1); } });
+  if (success !== '__all__') activeTags.push({ key: 'sc', label: `状态：${success === 'true' ? '仅成功' : '仅失败'}`, clear: () => { setSuccess('__all__'); setPage(1); } });
+  if (errorCode) activeTags.push({ key: 'ec', label: `错误码：${errorCode}`, clear: () => { setErrorCode(''); setPage(1); } });
+  if (toolInput.trim()) activeTags.push({ key: 'tl', label: `工具关键词：${toolInput.trim()}`, clear: () => { setToolInput(''); setPage(1); } });
+
+  const durColor = (r: CallRecord) => (!r.success ? 'var(--chart-red)' : r.duration_ms > 800 ? 'var(--amber-text)' : 'var(--chart-blue)');
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-52">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                value={tool}
-                onChange={(e) => setTool(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && (setOffset(0), load())}
-                placeholder="按工具名过滤，回车搜索"
-                className="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/30"
-              />
-            </div>
+    <div className="page-stack" style={{ gap: 12 } as any}>
+      <div className="filter-bar">
+        <div className="filter-group">
+          <div className="search-box">
+            <Icon name="search" size={14} />
+            <input
+              type="search"
+              className="input"
+              style={{ paddingLeft: 30, minWidth: 210 }}
+              placeholder="按工具名过滤（即时匹配）"
+              value={toolInput}
+              onChange={(e) => { setToolInput(e.target.value); setPage(1); }}
+              aria-label="按工具名过滤"
+            />
           </div>
-          <select value={profile} onChange={(e) => { setOffset(0); setProfile(e.target.value); }} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+          <select className="select" aria-label="按配置档筛选" value={profile} onChange={(e) => { setProfile(e.target.value); setPage(1); }}>
             <option value="__all__">全部配置档</option>
-            {bootstrap.profiles.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
-            <option value="debug-console">在线调试 (debug-console)</option>
+            {profileOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
-          <select value={success} onChange={(e) => { setOffset(0); setSuccess(e.target.value); }} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+          <select className="select" aria-label="按调用状态筛选" value={success} onChange={(e) => { setSuccess(e.target.value); setPage(1); }}>
             <option value="__all__">全部状态</option>
             <option value="true">仅成功</option>
             <option value="false">仅失败</option>
           </select>
-          <button onClick={() => { setOffset(0); load(); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> 刷新
-          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={resetFilters}>清空筛选</button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className={`inline-flex items-center gap-1.5 text-xs ${liveStatus === 'connected' ? 'text-emerald-600' : liveStatus === 'error' ? 'text-rose-600' : 'text-slate-400'}`}>
-            <span className={`w-2 h-2 rounded-full ${liveStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : liveStatus === 'error' ? 'bg-rose-500' : 'bg-slate-300'}`} />
-            {liveStatus === 'connected' ? '实时流已连接' : liveStatus === 'error' ? '实时流断开' : '连接中...'}
+        <div className="od-cluster" style={{ '--od-gap': '10px' } as any}>
+          <span className="od-row" style={{ '--od-gap': '6px', fontSize: 12.5, color: livePaused ? 'var(--text-3)' : sseConnected ? 'var(--green-text)' : 'var(--amber-text)' } as any} role="status">
+            <span className={`live-dot ${livePaused || !sseConnected ? 'paused' : ''}`} style={!sseConnected && !livePaused ? { background: 'var(--amber-text)' } : undefined} />
+            {livePaused ? '实时已暂停' : sseNote}
           </span>
           <button
-            onClick={() => setLive(!live)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${live ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}
+            type="button"
+            className={`btn btn-sm ${livePaused ? 'btn-primary' : 'btn-soft'}`}
+            aria-pressed={!livePaused}
+            onClick={() => setLivePaused(!livePaused)}
           >
-            {live ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {live ? '暂停实时' : '开启实时'}
+            <Icon name={livePaused ? 'play' : 'pause'} size={12} /> {livePaused ? '恢复实时' : '暂停实时'}
           </button>
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="px-4 py-3 font-medium">时间</th>
-                <th className="px-4 py-3 font-medium">工具 / Action</th>
-                <th className="px-4 py-3 font-medium">配置档</th>
-                <th className="px-3 py-3 font-medium hidden xl:table-cell">地域</th>
-                <th className="px-4 py-3 font-medium">耗时</th>
-                <th className="px-4 py-3 font-medium">结果</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-14 text-center text-slate-400">
-                    <Activity className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                    暂无调用记录。当 MCP 客户端调用工具时，这里会实时滚动显示。
-                  </td>
-                </tr>
-              ) : (
-                items.map((r) => (
-                  <tr
-                    key={r.id}
-                    onClick={() => setSelected(r)}
-                    className={`cursor-pointer hover:bg-blue-50/50 transition ${freshIds.has(r.id) ? 'row-new' : ''}`}
-                  >
-                    <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">{formatTime(r.timestamp_ms)}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-mono font-medium text-slate-800">{r.tool_name}</div>
-                      <div className="text-[11px] text-slate-400">{r.action}</div>
-                    </td>
-                    <td className="px-3 py-3 text-slate-600 max-w-[90px] truncate" title={r.profile}>{r.profile}</td>
-                    <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap hidden xl:table-cell">{r.region || '-'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`font-mono whitespace-nowrap ${r.duration_ms > 2000 ? 'text-amber-600 font-semibold' : 'text-slate-700'}`}>{r.duration_ms}ms</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {r.success ? (
-                        <Badge tone="green">成功 {r.http_status || ''}</Badge>
-                      ) : (
-                        <Badge tone="red" className="max-w-[130px] overflow-hidden" ><span className="truncate block">{r.error_code || '失败'}</span></Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))
+      <div className="bookmark-bar" style={{ padding: '0 2px' }}>
+        <span style={{ fontSize: 12, color: 'var(--text-3)' }}>筛选书签：</span>
+        {allBookmarks.map((bm) => {
+          const active = sameFilter(currentFilter, bm.f);
+          return (
+            <span key={bm.id} className="bm-chip" aria-pressed={active}>
+              <button type="button" className="bm-apply" aria-pressed={active} onClick={() => applyBookmark(bm)}>{bm.name}</button>
+              {!bm.builtin && (
+                <button type="button" className="bm-remove" onClick={() => removeBookmark(bm.id)} aria-label={`删除书签 ${bm.name}`} title="删除该书签">×</button>
               )}
-            </tbody>
-          </table>
+            </span>
+          );
+        })}
+        {!bmFormOpen ? (
+          <button type="button" className="btn btn-sm btn-outline" style={{ height: 26, fontSize: 11.5 }} onClick={() => setBmFormOpen(true)}>+ 保存当前筛选</button>
+        ) : (
+          <div className="od-cluster" style={{ '--od-gap': '6px' } as any}>
+            <input
+              type="text"
+              className="input"
+              style={{ height: 28, minHeight: 28, fontSize: 12, width: 160 }}
+              placeholder="给这个筛选起名"
+              value={bmName}
+              autoFocus
+              onChange={(e) => setBmName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') saveBookmark(); }}
+              aria-label="书签名称"
+            />
+            <button type="button" className="btn btn-sm btn-primary" style={{ height: 28 }} disabled={!bmName.trim()} onClick={saveBookmark}>保存</button>
+            <button type="button" className="btn btn-sm btn-ghost" style={{ height: 28 }} onClick={() => { setBmFormOpen(false); setBmName(''); }}>取消</button>
+          </div>
+        )}
+      </div>
+
+      <div className="od-stack" style={{ '--od-gap': '8px' } as any}>
+        <div className="od-cluster" style={{ '--od-gap': '8px', padding: '0 2px', flexWrap: 'wrap' } as any}>
+          <span style={{ fontSize: 12, color: 'var(--text-3)' }}>错误码聚合（点击筛选）：</span>
+          {errorCodes.length === 0 ? (
+            <span style={{ fontSize: 12, color: 'var(--text-3)' }}>暂无错误记录</span>
+          ) : (
+            errorCodes.map((ec) => (
+              <button
+                key={ec.code}
+                type="button"
+                className="err-pill"
+                aria-pressed={errorCode === ec.code}
+                title={`筛选错误码 ${ec.code}`}
+                onClick={() => { setErrorCode(errorCode === ec.code ? '' : ec.code); setPage(1); }}
+              >
+                {ec.code} <span>×{ec.count}</span>
+              </button>
+            ))
+          )}
         </div>
-        <div className="flex items-center justify-between border-t border-slate-200 px-4 py-2.5 text-xs text-slate-500">
-          <span>共 {total} 条记录</span>
-          <div className="flex items-center gap-2">
-            <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))} className="rounded border border-slate-200 px-2.5 py-1 disabled:opacity-40 hover:bg-slate-50">上一页</button>
-            <span>第 {Math.floor(offset / limit) + 1} 页</span>
-            <button disabled={offset + limit >= total} onClick={() => setOffset(offset + limit)} className="rounded border border-slate-200 px-2.5 py-1 disabled:opacity-40 hover:bg-slate-50">下一页</button>
+
+        {activeTags.length > 0 && (
+          <div className="obs-active-tags" aria-label="当前生效筛选">
+            <span style={{ fontSize: 12, color: 'var(--text-3)' }}>生效筛选：</span>
+            {activeTags.map((t) => (
+              <span key={t.key} className="chip" style={{ background: 'var(--brand-soft)', borderColor: 'var(--brand-border)', color: 'var(--brand-hover)', fontSize: 12 }}>
+                {t.label}
+                <button type="button" className="chip-remove" onClick={t.clear} aria-label={`移除筛选 ${t.label}`}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div id="obs-table-region" style={{ opacity: loading ? 0.75 : 1, transition: 'opacity 120ms' }}>
+        {visibleRecords.length === 0 ? (
+          <div className="panel">
+            <div className="panel-body" style={{ textAlign: 'center', padding: '36px 16px' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>没有匹配的调用记录</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-3)', marginBottom: 14 }}>调整筛选条件，或前往「配置档与工具」进行在线试调以产生真实调用。</div>
+              <button type="button" className="btn btn-sm btn-outline" onClick={resetFilters}>清空全部筛选</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="tbl" aria-label="工具调用记录">
+                <thead>
+                  <tr>
+                    <th>时间</th><th>配置档</th><th>工具名称</th><th>调用状态</th><th>HTTP</th><th>耗时</th><th style={{ textAlign: 'right' }}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRecords.map((r, idx) => (
+                    <tr
+                      key={r.id}
+                      className={`row-clickable ${newIds[r.id] ? 'row-new' : ''}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setCallDrawer({ list: visibleRecords, index: idx })}
+                    >
+                      <td className="mono" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>{formatTime(r.timestamp_ms)}</td>
+                      <td><code className="mono" style={{ fontSize: 12, color: 'var(--text-2)' }}>{r.profile}</code></td>
+                      <td><code className="mono" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>{r.tool_name}</code></td>
+                      <td>
+                        {r.success ? (
+                          <span className="badge badge-green">成功</span>
+                        ) : (
+                          <span className="badge badge-red" title={r.error_code || '调用失败'}>{r.error_code || '失败'}</span>
+                        )}
+                      </td>
+                      <td className="mono" style={{ fontSize: 12, color: 'var(--text-2)' }}>{r.http_status ?? '—'}</td>
+                      <td>
+                        <span className="od-row" style={{ '--od-gap': '8px', flexWrap: 'nowrap' } as any}>
+                          <span className="dur-track">
+                            <span className="dur-fill" style={{ width: `${Math.max(4, Math.round((r.duration_ms / maxDur) * 100))}%`, background: durColor(r) }} />
+                          </span>
+                          <span className="mono od-nowrap" style={{ fontSize: 12 }}>{r.duration_ms}ms</span>
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={(e) => { e.stopPropagation(); setCallDrawer({ list: visibleRecords, index: idx }); }}>
+                          详情 / 重放
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="obs-card-stream" style={{ marginTop: 4 }}>
+              {visibleRecords.map((r, idx) => (
+                <button key={r.id} type="button" className={`obs-m-card ${newIds[r.id] ? 'row-new' : ''}`} onClick={() => setCallDrawer({ list: visibleRecords, index: idx })}>
+                  <div className="od-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' } as any}>
+                    <code className="mono" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', wordBreak: 'break-all', textAlign: 'left' }}>{r.tool_name}</code>
+                    {r.success ? <span className="badge badge-green">成功</span> : <span className="badge badge-red">{r.error_code || '失败'}</span>}
+                  </div>
+                  <div className="od-cluster" style={{ '--od-gap': '8px', marginTop: 8, fontSize: 12, color: 'var(--text-3)' } as any}>
+                    <span>配置档：<span className="mono">{r.profile}</span></span>
+                    <span>· HTTP <span className="mono">{r.http_status ?? '—'}</span></span>
+                    <span>· <span className="mono">{r.duration_ms}ms</span></span>
+                    <span>· <span className="mono">{formatTime(r.timestamp_ms)}</span></span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--brand-soft-text)', marginTop: 8, fontWeight: 600 }}>查看详情与重放 →</div>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <div className="pagination">
+          <span>
+            共匹配 <strong className="mono">{total}</strong> 条记录{toolInput.trim() && toolInput.trim() !== debouncedTool.trim() ? '（筛选更新中）' : ''} · 当前页成功率 <strong className="mono">{rateText}</strong> · 点击行可用 J/K 巡检
+          </span>
+          <div className="od-cluster" style={{ '--od-gap': '6px' } as any}>
+            <button type="button" className="btn btn-sm btn-outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button>
+            <span className="mono" style={{ padding: '0 8px', color: 'var(--text-2)' }}>第 {page} / {totalPages} 页</span>
+            <button type="button" className="btn btn-sm btn-outline" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>下一页</button>
           </div>
         </div>
       </div>
-
-      <CallDetailDrawer record={selected} onClose={() => setSelected(null)} bootstrap={bootstrap} onNewCall={load} />
     </div>
-  );
-}
-
-function CallDetailDrawer({
-  record,
-  onClose,
-  bootstrap,
-  onNewCall,
-}: {
-  record: CallRecord | null;
-  onClose: () => void;
-  bootstrap: Bootstrap;
-  onNewCall: () => void;
-}) {
-  const [argsText, setArgsText] = useState('{}');
-  const [region, setRegion] = useState('');
-  const [product, setProduct] = useState('');
-  const [apiName, setApiName] = useState('');
-  const [running, setRunning] = useState(false);
-  const [debugResult, setDebugResult] = useState<string | null>(null);
-  const [debugOk, setDebugOk] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (record) {
-      setArgsText(JSON.stringify(record.arguments || {}, null, 2));
-      setRegion(record.region || '');
-      setProduct(record.product || '');
-      setApiName(record.action || '');
-      setDebugResult(null);
-      setDebugOk(null);
-    }
-  }, [record]);
-
-  const runDebug = async () => {
-    let params: Record<string, unknown>;
-    try {
-      params = JSON.parse(argsText || '{}');
-    } catch (e: any) {
-      toast('参数 JSON 格式错误: ' + e.message, 'error');
-      return;
-    }
-    setRunning(true);
-    setDebugResult(null);
-    try {
-      const r = await api.debugInvoke({
-        product: product || record?.product || '',
-        api: apiName || record?.action || '',
-        params,
-        region: region || undefined,
-      });
-      setDebugOk(r.ok);
-      setDebugResult(r.ok ? prettyJsonMaybe(r.result) : (r.message || '调用失败'));
-      onNewCall();
-    } catch (e: any) {
-      setDebugOk(false);
-      setDebugResult(e.message);
-    } finally {
-      setRunning(false);
-    }
-  };
-
-  return (
-    <Drawer open={!!record} title={record ? `调用详情 · ${record.tool_name}` : ''} onClose={onClose}>
-      {record && (
-        <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs bg-slate-50 rounded-lg p-3.5 border border-slate-100">
-            <div><div className="text-slate-400">时间</div><div className="font-medium text-slate-800 mt-0.5">{formatFullTime(record.timestamp_ms)}</div></div>
-            <div><div className="text-slate-400">耗时</div><div className="font-mono font-semibold text-slate-800 mt-0.5">{record.duration_ms} ms</div></div>
-            <div><div className="text-slate-400">状态</div><div className="mt-0.5"><Badge tone={record.success ? 'green' : 'red'}>{record.success ? `成功 (${record.http_status})` : record.error_code || '失败'}</Badge></div></div>
-            <div><div className="text-slate-400">产品与版本</div><div className="font-mono text-slate-700 mt-0.5">{record.product} @ {record.version}</div></div>
-            <div><div className="text-slate-400">Action</div><div className="font-mono text-slate-700 mt-0.5">{record.action}</div></div>
-            <div><div className="text-slate-400">RequestId</div><div className="font-mono text-[10px] text-slate-600 mt-0.5 break-all">{record.request_id || '-'}</div></div>
-          </div>
-
-          <div>
-            <div className="text-xs font-semibold text-slate-700 mb-1.5">调用参数（已自动脱敏）</div>
-            <pre className="json-block">{JSON.stringify(record.arguments, null, 2)}</pre>
-          </div>
-
-          <div>
-            <div className="text-xs font-semibold text-slate-700 mb-1.5">{record.success ? '返回结果预览' : '错误详情'}</div>
-            <pre className="json-block max-h-[420px]">{prettyJsonMaybe(record.response_preview)}</pre>
-          </div>
-
-          <div className="border-t border-slate-200 pt-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                <Terminal className="w-3.5 h-3.5 text-blue-600" /> 参数重放 / 在线调试
-              </div>
-              <Badge tone="amber">调试调用同样计入观测日志</Badge>
-            </div>
-            <div className="grid grid-cols-3 gap-2 mb-2">
-              <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="产品 code (如 ecs)" className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
-              <input value={apiName} onChange={(e) => setApiName(e.target.value)} placeholder="API 名 (如 DescribeInstances)" className="col-span-2 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
-            </div>
-            <div className="mb-2 flex items-center gap-2">
-              <input value={region} onChange={(e) => setRegion(e.target.value)} placeholder="地域（可选，如 cn-hangzhou）" className="w-1/2 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-mono" />
-              <button
-                onClick={runDebug}
-                disabled={running}
-                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 px-3 py-1.5 text-xs font-medium text-white"
-              >
-                <PlayCircle className="w-3.5 h-3.5" /> {running ? '调用中...' : '执行调用'}
-              </button>
-            </div>
-            <textarea
-              value={argsText}
-              onChange={(e) => setArgsText(e.target.value)}
-              rows={6}
-              className="w-full rounded-lg border border-slate-300 p-2.5 font-mono text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500/30"
-            />
-            {debugResult && (
-              <div className="mt-2">
-                <div className={`text-xs font-medium mb-1 ${debugOk ? 'text-emerald-600' : 'text-rose-600'}`}>{debugOk ? '✓ 调用成功' : '✕ 调用失败'}</div>
-                <pre className="json-block max-h-60">{debugResult}</pre>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </Drawer>
   );
 }

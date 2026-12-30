@@ -138,6 +138,7 @@ pub fn import_openapi_document(
     base_url_override: Option<&str>,
     auth: Option<GenericAuth>,
     meta_root: &Path,
+    selected: Option<Vec<(String, String)>>,
 ) -> Result<(ProductRule, usize, Vec<String>, String), String> {
     let product_key: String = product_key_input
         .trim()
@@ -188,7 +189,21 @@ pub fn import_openapi_document(
         version_doc["endpoints"] = json!([]);
     }
 
+    // selected: (key, 目标 action 名)
+    if let Some(sel) = &selected {
+        let mut names_check: BTreeSet<String> = BTreeSet::new();
+        for (_, nm) in sel {
+            if nm.is_empty() || !nm.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false) || !nm.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("接口名称 '{nm}' 格式不合法（须以字母开头，仅含字母/数字/下划线）"));
+            }
+            if !names_check.insert(nm.clone()) {
+                return Err(format!("接口名称 '{nm}' 与其他选中项重名，请修改后再导入"));
+            }
+        }
+    }
+
     let mut imported_count = 0usize;
+    let mut imported_names: Vec<String> = Vec::new();
     let mut warnings = Vec::new();
     let mut used_names: BTreeSet<String> = BTreeSet::new();
     let methods = ["get", "post", "put", "delete", "patch", "head", "options"];
@@ -199,8 +214,13 @@ pub fn import_openapi_document(
             let Some(op_val) = path_item_r.get(*m) else { continue };
             let op = resolve_ref(&doc, op_val);
             if !op.is_object() { continue; }
+            let op_key = format!("{} {}", m.to_ascii_uppercase(), path);
+            let selected_name_for_key = selected.as_ref().and_then(|sel| sel.iter().find(|(k, _)| k == &op_key)).map(|(_, n)| n.clone());
+            if selected.is_some() && selected_name_for_key.is_none() {
+                continue;
+            }
 
-            let mut op_name = op.get("operationId").and_then(|v| v.as_str()).map(sanitize_ident).filter(|s| !s.is_empty())
+            let mut op_name = selected_name_for_key.or_else(|| op.get("operationId").and_then(|v| v.as_str()).map(sanitize_ident).filter(|s| !s.is_empty()))
                 .unwrap_or_else(|| default_op_name(&m.to_ascii_uppercase(), path));
             let base_name = op_name.clone();
             let mut seq = 2;
@@ -306,6 +326,7 @@ pub fn import_openapi_document(
             let txt = serde_json::to_string_pretty(&api_json).map_err(|e| e.to_string())?;
             std::fs::write(&file_path, txt).map_err(|e| format!("写入接口文件失败 {}: {e}", file_path.display()))?;
 
+            imported_names.push(op_name.clone());
             version_doc["apis"][&op_name] = json!({
                 "cmd_name": cmd_name,
                 "description_zh": desc_final,
@@ -323,13 +344,72 @@ pub fn import_openapi_document(
     let vtxt = serde_json::to_string_pretty(&version_doc).map_err(|e| e.to_string())?;
     std::fs::write(&version_json_path, vtxt).map_err(|e| format!("写入 version.json 失败: {e}"))?;
 
+    let apis_for_rule = if selected.is_some() { imported_names } else { vec!["*".to_string()] };
     let rule = ProductRule {
         product: product_key,
         version: Some(version),
-        apis: vec!["*".to_string()],
+        apis: apis_for_rule,
         exclude: vec![],
         base_url: Some(base_url),
         auth,
+        locked: false,
+        unlocked_apis: None,
     };
     Ok((rule, imported_count, warnings, out_dir.to_string_lossy().to_string()))
+}
+
+/// 只解析不落盘：供前端「第 1 步解析预览」展示操作列表、方法与磁盘重名状态
+pub fn preview_openapi(
+    doc_text: &str,
+    product_key_input: &str,
+    version_input: Option<&str>,
+    base_url_override: Option<&str>,
+    meta_root: &Path,
+) -> Result<Value, String> {
+    let doc: Value = serde_yaml::from_str(doc_text).map_err(|e| format!("OpenAPI 文档解析失败: {e}"))?;
+    let paths = doc.get("paths").and_then(|p| p.as_object()).ok_or_else(|| "未找到 OpenAPI paths 对象".to_string())?;
+    let server_url = doc.get("servers").and_then(|s| s.as_array()).and_then(|a| a.first()).and_then(|s| s.get("url")).and_then(|u| u.as_str()).unwrap_or("");
+    let raw_base = base_url_override.map(|s| s.trim()).filter(|s| !s.is_empty()).unwrap_or(server_url);
+    let base_url = raw_base.trim_end_matches('/').to_string();
+    let ver_raw = version_input.map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| s.to_string())
+        .or_else(|| doc.get("info").and_then(|i| i.get("version")).and_then(|v| v.as_str()).map(|s| s.to_string()))
+        .unwrap_or_else(|| "1.0.0".to_string());
+    let version: String = ver_raw.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect();
+    let pk: String = product_key_input.trim().to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+    let out_dir = meta_root.join("canonical").join(&pk).join(&version);
+
+    let title = doc.get("info").and_then(|i| i.get("title")).and_then(|t| t.as_str()).unwrap_or("");
+    let methods = ["get", "post", "put", "delete", "patch", "head", "options"];
+    let mut ops = Vec::new();
+    for (path, path_item) in paths {
+        let pir = resolve_ref(&doc, path_item);
+        for m in &methods {
+            let Some(op_val) = pir.get(*m) else { continue };
+            let op = resolve_ref(&doc, op_val);
+            if !op.is_object() { continue; }
+            let key = format!("{} {}", m.to_ascii_uppercase(), path);
+            let action = op.get("operationId").and_then(|v| v.as_str()).map(sanitize_ident).filter(|s| !s.is_empty())
+                .unwrap_or_else(|| default_op_name(&m.to_ascii_uppercase(), path));
+            let desc = op.get("summary").and_then(|s| s.as_str()).unwrap_or("");
+            let param_count = op.get("parameters").and_then(|p| p.as_array()).map(|a| a.len()).unwrap_or(0);
+            let is_read_only = matches!(*m, "get" | "head");
+            ops.push(json!({
+                "key": key,
+                "method": m.to_ascii_uppercase(),
+                "path": path,
+                "action": action,
+                "description": desc,
+                "param_count": param_count,
+                "is_read_only": is_read_only,
+                "exists_on_disk": out_dir.join(format!("{action}.json")).is_file(),
+            }));
+        }
+    }
+    Ok(json!({
+        "title": title,
+        "version": version,
+        "base_url": base_url,
+        "product_key": pk,
+        "operations": ops,
+    }))
 }

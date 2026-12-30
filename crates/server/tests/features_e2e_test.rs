@@ -93,7 +93,7 @@ async fn feature1_custom_meta_hot_reload_without_restart() {
         id: "default".into(), name: "自定义".into(), description: "".into(),
         enabled: true, readonly: true, include_region_param: true, max_output_kb: 64,
         default_region: None, credential_id: None,
-        products: vec![ProductRule { product: "my-custom".into(), version: Some("1.0.0".into()), apis: vec!["*".into()], exclude: vec![], base_url: None, auth: None }],
+        products: vec![ProductRule { product: "my-custom".into(), version: Some("1.0.0".into()), apis: vec!["*".into()], exclude: vec![], base_url: None, auth: None, locked: false, unlocked_apis: None }],
         expose_mode: "flat".into(), hybrid_flat_count: 30,
     }];
     let (base, _data_dir) = spawn_test_server(&meta_root, cfg).await;
@@ -139,7 +139,7 @@ async fn feature2_openapi_import_and_third_party_auth_with_masking() {
         id: "default".into(), name: "默认".into(), description: "".into(),
         enabled: true, readonly: false, include_region_param: true, max_output_kb: 64,
         default_region: None, credential_id: None,
-        products: vec![ProductRule { product: "ecs".into(), version: None, apis: vec!["DescribeRegions".into()], exclude: vec![], base_url: None, auth: None }],
+        products: vec![ProductRule { product: "ecs".into(), version: None, apis: vec!["DescribeRegions".into()], exclude: vec![], base_url: None, auth: None, locked: false, unlocked_apis: None }],
         expose_mode: "flat".into(), hybrid_flat_count: 30,
     }];
     let (base, _dd) = spawn_test_server(&meta_root, cfg).await;
@@ -228,7 +228,7 @@ async fn feature3_meta_and_hybrid_expose_modes_and_global_search() {
         id: "default".into(), name: "检索模式".into(), description: "".into(),
         enabled: true, readonly: true, include_region_param: true, max_output_kb: 64,
         default_region: None, credential_id: None,
-        products: vec![ProductRule { product: "ecs".into(), version: Some("2014-05-26".into()), apis: vec!["DescribeInstances".into(), "DescribeSecurityGroups".into(), "DescribeRegions".into(), "RunInstances".into()], exclude: vec![], base_url: None, auth: None }],
+        products: vec![ProductRule { product: "ecs".into(), version: Some("2014-05-26".into()), apis: vec!["DescribeInstances".into(), "DescribeSecurityGroups".into(), "DescribeRegions".into(), "RunInstances".into()], exclude: vec![], base_url: None, auth: None, locked: false, unlocked_apis: None }],
         expose_mode: "meta".into(), hybrid_flat_count: 1,
     }];
     let (base, _dd) = spawn_test_server(&repo_root, cfg).await;
@@ -290,4 +290,106 @@ async fn feature3_meta_and_hybrid_expose_modes_and_global_search() {
     let tl2_j = parse_mcp(&tl2.text().await.unwrap(), "text/event-stream");
     let tn2: Vec<&str> = tl2_j["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
     assert_eq!(tn2.len(), 4, "hybrid 1 个平铺 + 3 个元工具应为 4 个: {tn2:?}");
+}
+#[tokio::test]
+async fn feature4_sessions_audit_rollback_and_two_step_openapi() {
+    let meta_root = std::env::temp_dir().join(format!("audit-meta-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(meta_root.join("canonical")).unwrap();
+    std::fs::create_dir_all(meta_root.join("metadatas")).unwrap();
+    // 复制少量真实 sts 元数据供测试（或软链接不行跨平台，用真实仓库路径做 meta_store 但 openapi 写入临时目录）
+    // 这里用真实仓库做只读 meta，session 测试直接用 sts 白名单
+    let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut cfg = ServerConfig::default();
+    cfg.admin_token = Some("adm2".into());
+    cfg.profiles[0].products = vec![ProductRule {
+        product: "sts".into(), version: None, apis: vec!["GetCallerIdentity".into()], exclude: vec![],
+        base_url: None, auth: None, locked: false, unlocked_apis: None,
+    }];
+    cfg.profiles[0].id = "default".into();
+    cfg.profiles[0].readonly = true;
+
+    let data_dir = std::env::temp_dir().join(format!("audit-data-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&data_dir).unwrap();
+    let meta_store = MetaStore::from_dir(&repo_root).unwrap();
+    let state = AppState::new(cfg, data_dir.clone(), meta_root.clone(), meta_store, "127.0.0.1".into(), 0).unwrap();
+    let app = build_app(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+    let base = format!("http://127.0.0.1:{port}");
+    let client = reqwest::Client::new();
+    let ah = "Bearer adm2";
+
+    // 1. 模拟 MCP 客户端 initialize 建立真实会话
+    let init = client.post(format!("{base}/mcp"))
+        .header("Accept", "application/json, text/event-stream")
+        .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"Claude-Test-Client","version":"9.9"}}}))
+        .send().await.unwrap();
+    let sid_opt = init.headers().get("mcp-session-id").map(|v| v.to_str().unwrap().to_string());
+    let istatus = init.status();
+    let itext = init.text().await.unwrap();
+    if sid_opt.is_none() {
+        panic!("no session id, status={istatus} body={itext}");
+    }
+    let sid = sid_opt.unwrap();
+    let mut mh = reqwest::header::HeaderMap::new();
+    mh.insert("Accept", "application/json, text/event-stream".parse().unwrap());
+    mh.insert("mcp-session-id", sid.parse().unwrap());
+    client.post(format!("{base}/mcp")).headers(mh.clone()).json(&json!({"jsonrpc":"2.0","method":"notifications/initialized"})).send().await.unwrap();
+    client.post(format!("{base}/mcp")).headers(mh.clone()).json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})).send().await.unwrap();
+
+    let s1: Value = client.get(format!("{base}/api/sessions")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    let sess_arr = s1["sessions"].as_array().unwrap();
+    assert!(sess_arr.iter().any(|s| s["client_name"] == "Claude-Test-Client" && s["status"] == "synced"), "应存在已同步的真实会话: {s1}");
+
+    // 2. 保存修改配置档 -> config_version +1，会话状态变为 syncing（客户端还没拉新工具列表）
+    let b: Value = client.get(format!("{base}/api/bootstrap")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    let mut prof = b["profiles"][0].clone();
+    let ver_before = b["config_version"].as_u64().unwrap();
+    prof["description"] = json!("修改后描述");
+    let up: Value = client.put(format!("{base}/api/profiles/default")).header("Authorization", ah).json(&prof).send().await.unwrap().json().await.unwrap();
+    assert_eq!(up["config_version"].as_u64().unwrap(), ver_before + 1);
+
+    let s2: Value = client.get(format!("{base}/api/sessions")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    assert!(s2["sessions"].as_array().unwrap().iter().any(|s| s["client_name"] == "Claude-Test-Client" && s["status"] == "syncing"), "保存后会话应处于待同步状态: {s2}");
+
+    // 客户端收到 tools/list_changed 后重新拉取 tools/list -> 会话恢复 synced
+    client.post(format!("{base}/mcp")).headers(mh.clone()).json(&json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}})).send().await.unwrap();
+    let s3: Value = client.get(format!("{base}/api/sessions")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    assert!(s3["sessions"].as_array().unwrap().iter().any(|s| s["client_name"] == "Claude-Test-Client" && s["status"] == "synced"), "客户端重拉工具列表后应恢复已同步: {s3}");
+
+    // 3. 审计历史与回滚（版本单调递增）
+    let h1: Value = client.get(format!("{base}/api/config/history")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    let items = h1["items"].as_array().unwrap();
+    assert!(items.len() >= 1);
+    let hist_id = items.iter().find(|it| it["action"] == "baseline").unwrap()["id"].as_str().unwrap();
+    let cur_ver = h1["current_config_version"].as_u64().unwrap();
+    let rb: Value = client.post(format!("{base}/api/config/rollback")).header("Authorization", ah).json(&json!({"history_id": hist_id, "profile_id": "default"})).send().await.unwrap().json().await.unwrap();
+    assert_eq!(rb["ok"], true);
+    assert_eq!(rb["config_version"].as_u64().unwrap(), cur_ver + 1, "回滚必须推进版本号而非倒退");
+    let b2: Value = client.get(format!("{base}/api/bootstrap")).header("Authorization", ah).send().await.unwrap().json().await.unwrap();
+    assert_eq!(b2["profiles"][0]["description"], b["profiles"][0]["description"], "回滚后描述应恢复最初值");
+
+    // 4. OpenAPI 预览不落盘 + 按勾选导入
+    let yaml = "openapi: 3.0.0\ninfo:\n  title: Demo\n  version: '1.0.0'\nservers:\n  - url: http://127.0.0.1:19000\npaths:\n  /a:\n    get:\n      operationId: GetA\n      responses:\n        '200': {description: ok}\n  /b:\n    delete:\n      operationId: DelB\n      responses:\n        '200': {description: ok}\n";
+    let prev: Value = client.post(format!("{base}/api/openapi/preview"))
+        .header("Authorization", ah)
+        .json(&json!({"document": yaml, "product_key": "preview-svc"}))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(prev["operations"].as_array().unwrap().len(), 2);
+    assert!(!meta_root.join("canonical/preview-svc").exists(), "预览接口绝不能写磁盘文件");
+
+    let imp: Value = client.post(format!("{base}/api/openapi/import"))
+        .header("Authorization", ah)
+        .json(&json!({
+            "document": yaml, "product_key": "preview-svc",
+            "selected": [{"key": "GET /a", "name": "MyChosenGetA"}]
+        }))
+        .send().await.unwrap().json().await.unwrap();
+    assert_eq!(imp["ok"], true);
+    assert!(meta_root.join("canonical/preview-svc/1.0.0/MyChosenGetA.json").is_file(), "勾选的接口应按新名称落盘");
+    assert!(!meta_root.join("canonical/preview-svc/1.0.0/DelB.json").is_file(), "未勾选的接口不应落盘");
+
+    let _ = std::fs::remove_dir_all(&meta_root);
+    let _ = std::fs::remove_dir_all(&data_dir);
 }

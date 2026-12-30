@@ -1,6 +1,6 @@
 use crate::config::{ProfileConfig, ServerConfig};
 use crate::observability::{redact_value, CallRecord, ObservabilityStore};
-use meta_core::client::{InvokeOptions, SignatureMode, invoke};
+use meta_core::client::{InvokeOptions, SignatureMode};
 use meta_core::model::{is_readonly_api};
 use meta_core::provider::{ApiTarget, MetaStore};
 use meta_core::schema::{api_to_input_schema, tool_description, tool_name_for};
@@ -27,6 +27,11 @@ pub struct ProfileRuntime {
     pub tool_rules: HashMap<String, ProductRule>,
     pub search_candidates: Vec<meta_core::search::SearchCandidate>,
     pub total_whitelist_apis: usize,
+    pub pool_total: usize,
+    pub readonly_skipped_count: usize,
+    pub matched_api_names: Vec<String>,
+    pub matched_details: Vec<Value>,
+    pub whitelist_matches: std::collections::BTreeMap<String, Vec<String>>,
     pub warnings: Vec<String>,
 }
 
@@ -99,6 +104,10 @@ impl ToolRegistry {
         let mut search_candidates: Vec<meta_core::search::SearchCandidate> = Vec::new();
         let mut warnings = Vec::new();
         let mut used_names: HashSet<String> = HashSet::new();
+        let mut pool_total = 0usize;
+        let mut readonly_skipped_count = 0usize;
+        let mut matched_details: Vec<Value> = Vec::new();
+        let mut whitelist_matches: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
         // (tool_name, Tool, ApiTarget, importance_score, api_name)
         let mut built: Vec<(String, Tool, ApiTarget, f64, String)> = Vec::new();
 
@@ -112,6 +121,8 @@ impl ToolRegistry {
             };
             for item in &items {
                 if !rule.matches_api(&item.name, item.deprecated) { continue; }
+                whitelist_matches.entry(rule.product.clone()).or_default().push(item.name.clone());
+                pool_total += 1;
                 let target = match self.store.get_api(&rv.dir, &item.name, Some(&rv.version)) {
                     Ok(t) => t,
                     Err(e) => {
@@ -120,7 +131,13 @@ impl ToolRegistry {
                     }
                 };
                 let ro = is_readonly_api(&target.api);
-                if profile.readonly && !ro { continue; }
+                if profile.readonly && !ro {
+                    readonly_skipped_count += 1;
+                    continue;
+                }
+                let aname = target.api.name.as_str();
+                let is_high = aname.starts_with("Delete") || aname.starts_with("Terminate") || aname.starts_with("Release") || aname.starts_with("Destroy") || aname.starts_with("Remove");
+                let risk = if ro { "read" } else if is_high { "high" } else { "write" };
 
                 let base_name = tool_name_for(&target.dir, &target.api);
                 let mut tool_key = base_name.clone();
@@ -154,6 +171,16 @@ impl ToolRegistry {
 
                 all_routes.insert(tool_key.clone(), target.clone());
                 tool_rules.insert(tool_key.clone(), rule.clone());
+                matched_details.push(serde_json::json!({
+                    "product": target.dir,
+                    "action": target.api.name,
+                    "tool_key": tool_key,
+                    "risk": risk,
+                    "readonly": ro,
+                    "description": target.api.description_zh.clone().or_else(|| target.api.description_en.clone()).unwrap_or_default(),
+                    "importance_score": item.importance_score,
+                    "param_count": target.api.parameters.len(),
+                }));
                 built.push((tool_key, tool, target, item.importance_score, item.name.clone()));
             }
         }
@@ -197,10 +224,15 @@ impl ToolRegistry {
             profile: profile.clone(),
             tools,
             routes,
+            matched_api_names: all_routes.keys().cloned().collect(),
             all_routes,
             tool_rules,
             search_candidates,
             total_whitelist_apis: total_whitelist,
+            pool_total,
+            readonly_skipped_count,
+            matched_details,
+            whitelist_matches,
             warnings,
         })
     }
@@ -245,6 +277,7 @@ impl ToolRegistry {
 
 #[derive(Clone)]
 pub struct McpRuntimeDeps {
+    pub sessions: Arc<Mutex<HashMap<String, crate::history::SessionInfo>>>,
     pub registry: Arc<ToolRegistry>,
     pub config: Arc<RwLock<ServerConfig>>,
     pub observability: Arc<ObservabilityStore>,
@@ -263,6 +296,24 @@ impl Drop for ActiveCallGuard {
 pub struct ProfileMcpHandler {
     pub profile_id: String,
     pub deps: McpRuntimeDeps,
+    pub session_handle: Arc<std::sync::OnceLock<String>>,
+}
+
+impl ProfileMcpHandler {
+    fn touch_session(&self, synced_version: Option<u64>) {
+        let sid = match self.session_handle.get() {
+            Some(s) => s,
+            None => return,
+        };
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut map = self.deps.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(info) = map.get_mut(sid) {
+            info.last_seen_ms = now;
+            if let Some(v) = synced_version {
+                info.last_synced_version = v;
+            }
+        }
+    }
 }
 
 impl ServerHandler for ProfileMcpHandler {
@@ -277,6 +328,25 @@ impl ServerHandler for ProfileMcpHandler {
 
     async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
         let peer = context.peer.clone();
+        let cur_ver = self.deps.config.read().unwrap_or_else(|e| e.into_inner()).config_version;
+        let (cname, cver) = peer
+            .peer_info()
+            .map(|pi| (pi.client_info.name.clone(), pi.client_info.version.clone()))
+            .unwrap_or_else(|| ("MCP 客户端".to_string(), "unknown".to_string()));
+        let sid = self.session_handle.get_or_init(|| uuid::Uuid::new_v4().to_string()).clone();
+        let now = chrono::Utc::now().timestamp_millis();
+        {
+            let mut map = self.deps.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            map.insert(sid, crate::history::SessionInfo {
+                session_key: self.session_handle.get().unwrap().clone(),
+                profile_id: self.profile_id.clone(),
+                client_name: cname,
+                client_version: cver,
+                connected_at_ms: now,
+                last_seen_ms: now,
+                last_synced_version: cur_ver,
+            });
+        }
         let mut peers = self.deps.peers.lock().unwrap_or_else(|e| e.into_inner());
         if peers.len() > 2000 {
             peers.clear();
@@ -299,6 +369,8 @@ impl ServerHandler for ProfileMcpHandler {
                 return Ok(ListToolsResult::default());
             }
         };
+        let cur_ver = self.deps.config.read().unwrap_or_else(|e| e.into_inner()).config_version;
+        self.touch_session(Some(cur_ver));
         let tools = self
             .deps
             .registry
@@ -324,6 +396,7 @@ impl ServerHandler for ProfileMcpHandler {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> std::result::Result<CallToolResponse, ErrorData> {
+        self.touch_session(None);
         let start = Instant::now();
         self.deps.active_calls.fetch_add(1, Ordering::Relaxed);
         let _guard = ActiveCallGuard(self.deps.active_calls.clone());
@@ -350,7 +423,7 @@ impl ServerHandler for ProfileMcpHandler {
                     arguments: redact_value(&Value::Object(args)),
                     duration_ms: start.elapsed().as_millis() as u64,
                     success: false, http_status: None, error_code: Some("ProfileDisabled".into()), request_id: None, truncated: false,
-                    response_preview: Some("配置档已禁用或已被删除".into()),
+                    response_preview: Some("配置档已禁用或已被删除".into()), timing: None,
                 });
                 return Ok(CallToolResult::error(vec![ContentBlock::text("该配置档已禁用或已被删除。".to_string())]).into());
             }
@@ -388,7 +461,7 @@ impl ServerHandler for ProfileMcpHandler {
                 region: None, arguments: redact_value(&Value::Object(args)),
                 duration_ms: start.elapsed().as_millis() as u64,
                 success: true, http_status: Some(200), error_code: None, request_id: None, truncated: false,
-                response_preview: Some(out_str.clone()),
+                response_preview: Some(out_str.clone()), timing: None,
             });
             return Ok(CallToolResult::success(vec![ContentBlock::text(out_str)]).into());
         }
@@ -422,7 +495,7 @@ impl ServerHandler for ProfileMcpHandler {
                             region: None, arguments: redact_value(&Value::Object(args)),
                             duration_ms: start.elapsed().as_millis() as u64,
                             success: true, http_status: Some(200), error_code: None, request_id: None, truncated: false,
-                            response_preview: Some(format!("查询 {} 的参数 schema 成功", inner_name)),
+                            response_preview: Some(format!("查询 {} 的参数 schema 成功", inner_name)), timing: None,
                         });
                         return Ok(CallToolResult::success(vec![ContentBlock::text(out_str)]).into());
                     }
@@ -448,7 +521,7 @@ impl ServerHandler for ProfileMcpHandler {
                             region: inner_region, arguments: redact_value(&Value::Object(inner_params)),
                             duration_ms: start.elapsed().as_millis() as u64,
                             success: false, http_status: None, error_code: Some("ToolNotFound".into()), request_id: None, truncated: false,
-                            response_preview: Some(msg.clone()),
+                            response_preview: Some(msg.clone()), timing: None,
                         });
                         return Ok(CallToolResult::error(vec![ContentBlock::text(msg)]).into());
                     }
@@ -471,7 +544,7 @@ impl ServerHandler for ProfileMcpHandler {
                             region: None, arguments: redact_value(&Value::Object(args)),
                             duration_ms: start.elapsed().as_millis() as u64,
                             success: false, http_status: None, error_code: Some("ToolNotFound".into()), request_id: None, truncated: false,
-                            response_preview: Some(hint.into()),
+                            response_preview: Some(hint.into()), timing: None,
                         });
                         return Ok(CallToolResult::error(vec![ContentBlock::text(hint.to_string())]).into());
                     }
@@ -499,7 +572,7 @@ impl ServerHandler for ProfileMcpHandler {
                 region: arg_region, arguments: redact_value(&Value::Object(real_args)),
                 duration_ms: start.elapsed().as_millis() as u64,
                 success: false, http_status: None, error_code: Some("ReadonlyBlocked".into()), request_id: None, truncated: false,
-                response_preview: Some("只读模式拦截了写操作".into()),
+                response_preview: Some("只读模式拦截了写操作".into()), timing: None,
             });
             return Ok(CallToolResult::error(vec![ContentBlock::text("当前配置档处于只读模式，拒绝执行写操作接口。".to_string())]).into());
         }
@@ -540,7 +613,7 @@ impl ServerHandler for ProfileMcpHandler {
                         region: arg_region.clone(), arguments: redact_value(&Value::Object(real_args)),
                         duration_ms: start.elapsed().as_millis() as u64,
                         success: false, http_status: None, error_code: Some("CredentialError".into()), request_id: None, truncated: false,
-                        response_preview: Some(e.clone()),
+                        response_preview: Some(e.clone()), timing: None,
                     });
                     return Ok(CallToolResult::error(vec![ContentBlock::text(format!("凭证解析失败: {e}。请在管理页面的「凭证管理」中检查凭证配置或设置环境变量。"))]).into());
                 }
@@ -560,7 +633,14 @@ impl ServerHandler for ProfileMcpHandler {
             (o, reg)
         };
 
-        let invoke_res = invoke(&target, &real_args, &opts, final_region.as_deref()).await;
+        let (invoke_res, bt) = meta_core::client::invoke_traced(&target, &real_args, &opts, final_region.as_deref()).await;
+        let call_timing = Some(crate::observability::CallTiming {
+            precheck_ms: (start.elapsed().as_millis() as u64).saturating_sub(bt.network_ms + bt.sign_ms + bt.serialize_ms),
+            serialize_ms: bt.serialize_ms,
+            sign_ms: bt.sign_ms,
+            network_ms: bt.network_ms,
+            network_executed: bt.network_attempted,
+        });
 
         match invoke_res {
             Ok(out) => {
@@ -574,6 +654,7 @@ impl ServerHandler for ProfileMcpHandler {
                     duration_ms: start.elapsed().as_millis() as u64,
                     success: true, http_status: Some(out.status), error_code: None, request_id: out.request_id,
                     truncated: out.truncated, response_preview: Some(out.text.clone()),
+                    timing: call_timing.clone(),
                 });
                 Ok(CallToolResult::success(vec![ContentBlock::text(out.text)]).into())
             }
@@ -592,6 +673,7 @@ impl ServerHandler for ProfileMcpHandler {
                     duration_ms: start.elapsed().as_millis() as u64,
                     success: false, http_status: status, error_code: code, request_id: req_id,
                     truncated: false, response_preview: Some(e.to_string()),
+                    timing: call_timing.clone(),
                 });
                 Ok(CallToolResult::error(vec![ContentBlock::text(format!("API 调用失败: {e}"))]).into())
             }
@@ -669,6 +751,7 @@ impl McpHttpManager {
             Ok(ProfileMcpHandler {
                 profile_id: pid.clone(),
                 deps: deps.clone(),
+                session_handle: Arc::new(std::sync::OnceLock::new()),
             })
         };
         let svc = StreamableHttpService::new(factory, session_manager, transport_cfg);

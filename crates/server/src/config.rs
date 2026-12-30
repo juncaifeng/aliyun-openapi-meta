@@ -25,6 +25,8 @@ pub struct CredentialEntry {
     pub security_token: Option<String>,
     #[serde(default)]
     pub profile_name: Option<String>,
+    #[serde(default)]
+    pub last_verified_at_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,6 +38,7 @@ pub struct CredentialView {
     pub has_secret: bool,
     pub profile_name: Option<String>,
     pub has_security_token: bool,
+    pub last_verified_at_ms: Option<u64>,
 }
 
 fn mask_str(s: &str) -> String {
@@ -58,6 +61,7 @@ impl CredentialEntry {
             has_secret: self.access_key_secret.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
             profile_name: self.profile_name.clone(),
             has_security_token: self.security_token.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+            last_verified_at_ms: self.last_verified_at_ms,
         }
     }
 
@@ -99,6 +103,12 @@ pub struct ProductRule {
     /// 通用 HTTP 接口鉴权配置（token/api_key/password 返回前端时会脱敏）
     #[serde(default)]
     pub auth: Option<meta_core::model::GenericAuth>,
+    /// 快照锁定标记：锁定后 apis 已固化为显式接口名列表
+    #[serde(default)]
+    pub locked: bool,
+    /// 解锁快照时恢复的通配符表达式
+    #[serde(default)]
+    pub unlocked_apis: Option<Vec<String>>,
 }
 
 impl ProductRule {
@@ -232,6 +242,8 @@ impl Default for ObservabilityConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServerConfig {
+    #[serde(default = "default_config_version")]
+    pub config_version: u64,
     #[serde(default)]
     pub admin_token: Option<String>,
     #[serde(default)]
@@ -246,9 +258,12 @@ pub struct ServerConfig {
     pub observability: ObservabilityConfig,
 }
 
+fn default_config_version() -> u64 { 1 }
+
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
+            config_version: default_config_version(),
             admin_token: None,
             mcp_auth_token: None,
             allowed_hosts: Vec::new(),
@@ -260,6 +275,7 @@ impl Default for ServerConfig {
                 access_key_secret: None,
                 security_token: None,
                 profile_name: None,
+                last_verified_at_ms: None,
             }],
             profiles: vec![default_profile()],
             observability: ObservabilityConfig::default(),
@@ -286,6 +302,8 @@ pub fn default_profile() -> ProfileConfig {
                 exclude: vec![],
                 base_url: None,
                 auth: None,
+                locked: false,
+                unlocked_apis: None,
             },
             ProductRule {
                 product: "ecs".into(),
@@ -298,6 +316,8 @@ pub fn default_profile() -> ProfileConfig {
                 exclude: vec![],
                 base_url: None,
                 auth: None,
+                locked: false,
+                unlocked_apis: None,
             },
         ],
         expose_mode: "flat".to_string(),
@@ -350,6 +370,8 @@ impl ServerConfig {
                                 exclude: pf.exclude,
                                 base_url: None,
                                 auth: None,
+                locked: false,
+                unlocked_apis: None,
                             });
                         }
                         c.profiles = vec![ProfileConfig {
@@ -382,6 +404,7 @@ impl ServerConfig {
                 access_key_secret: None,
                 security_token: None,
                 profile_name: None,
+                last_verified_at_ms: None,
             });
         }
         Ok((cfg, existed))
@@ -430,7 +453,7 @@ pub fn mask_profile_auth(p: &ProfileConfig) -> ProfileConfig {
     out
 }
 
-fn keep_old_if_masked(new_f: &mut Option<String>, old_f: &Option<String>) {
+pub(crate) fn keep_old_if_masked(new_f: &mut Option<String>, old_f: &Option<String>) {
     let cur = new_f.as_deref().unwrap_or("");
     if cur.is_empty() || cur == "******" {
         *new_f = old_f.clone();

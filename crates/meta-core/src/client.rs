@@ -8,7 +8,7 @@ use crate::sign::{
 };
 use serde_json::{Map, Value};
 use std::str::FromStr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignatureMode {
@@ -70,12 +70,21 @@ impl Default for InvokeOptions {
     }
 }
 
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct TimingBreakdown {
+    pub serialize_ms: u64,
+    pub sign_ms: u64,
+    pub network_ms: u64,
+    pub network_attempted: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct InvokeResult {
     pub status: u16,
     pub text: String,
     pub truncated: bool,
     pub request_id: Option<String>,
+    pub timing: TimingBreakdown,
 }
 
 fn encode_query_pairs(pairs: &[(String, String)]) -> String {
@@ -342,6 +351,18 @@ pub async fn invoke(
     opts: &InvokeOptions,
     region_override: Option<&str>,
 ) -> Result<InvokeResult> {
+    invoke_traced(target, params, opts, region_override).await.0
+}
+
+pub async fn invoke_traced(
+    target: &ApiTarget,
+    params: &Map<String, Value>,
+    opts: &InvokeOptions,
+    region_override: Option<&str>,
+) -> (std::result::Result<InvokeResult, Error>, TimingBreakdown) {
+    let mut timing = TimingBreakdown::default();
+    let res: Result<InvokeResult> = async {
+    use std::time::Instant;
     let is_generic = opts.base_url.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
 
     let cred_opt: Option<Credentials> = if is_generic {
@@ -381,13 +402,15 @@ pub async fn invoke(
         }
     }
 
+    let t_ser = Instant::now();
     let spec = build_request_spec(&target.api, &effective_params)?;
+    timing.serialize_ms = t_ser.elapsed().as_millis() as u64;
     let version = target.api.operation.api_version.as_deref().filter(|s| !s.is_empty()).unwrap_or(&target.version).to_string();
     let action = target.api.effective_action();
     let mut method_used = single_http_method(&spec.method);
     let timeout = api_timeout_secs(&target.api, opts.timeout_secs);
 
-    let mut attempt = execute_single(target, &spec, &method_used, cred_opt.as_ref(), opts, region.as_deref(), &version, &action, timeout).await;
+    let mut attempt = execute_single(target, &spec, &method_used, cred_opt.as_ref(), opts, region.as_deref(), &version, &action, timeout, &mut timing).await;
     if method_used == "GET" {
         let should_retry = match &attempt {
             Ok((st, raw, _)) if !(*st >= 200 && *st < 300) => raw.to_ascii_lowercase().contains("unsupportedhttpmethod") || raw.to_ascii_lowercase().contains("http method is not supported"),
@@ -399,7 +422,7 @@ pub async fn invoke(
         };
         if should_retry {
             method_used = "POST".to_string();
-            attempt = execute_single(target, &spec, &method_used, cred_opt.as_ref(), opts, region.as_deref(), &version, &action, timeout).await;
+            attempt = execute_single(target, &spec, &method_used, cred_opt.as_ref(), opts, region.as_deref(), &version, &action, timeout, &mut timing).await;
         }
     }
 
@@ -430,7 +453,10 @@ pub async fn invoke(
     }
 
     let (final_text, truncated) = truncate_utf8(&content_text, opts.max_output_bytes);
-    Ok(InvokeResult { status, text: final_text, truncated, request_id: ok_request_id })
+    Ok(InvokeResult { status, text: final_text, truncated, request_id: ok_request_id, timing: TimingBreakdown::default() })
+    }.await;
+    let final_res = res.map(|mut r| { r.timing = timing.clone(); r });
+    (final_res, timing)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -444,9 +470,16 @@ async fn execute_single(
     version: &str,
     action: &str,
     timeout: u64,
+    timing: &mut TimingBreakdown,
 ) -> Result<(u16, String, String)> {
+    let tp = Instant::now();
     let prep = prepare_once(target, spec, method_str, cred_opt, opts, region, version, action)?;
-    send_prepared(prep, timeout).await
+    timing.sign_ms += tp.elapsed().as_millis() as u64;
+    timing.network_attempted = true;
+    let tn = Instant::now();
+    let res = send_prepared(prep, timeout).await;
+    timing.network_ms += tn.elapsed().as_millis() as u64;
+    res
 }
 
 #[cfg(test)]

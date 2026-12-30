@@ -1,226 +1,247 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  LayoutDashboard, Layers, KeyRound, Activity, Settings as SettingsIcon,
-  Server, ShieldAlert, X, AlertTriangle,
-} from 'lucide-react';
-import { api, getAdminToken, setAdminToken } from './api';
-import type { Bootstrap } from './types';
-import { ToastHost } from './components/ToastHost';
-import { toast } from './utils';
+import React, { useEffect, useState } from 'react';
+import { ConsoleProvider, ToastBridge, useConsole, type TabKey } from './context/ConsoleContext';
+import { Icon } from './components/Icon';
 import { Dashboard } from './pages/Dashboard';
 import { ProfilesPage } from './pages/ProfilesPage';
 import { CredentialsPage } from './pages/CredentialsPage';
 import { ObservabilityPage } from './pages/ObservabilityPage';
 import { SettingsPage } from './pages/SettingsPage';
+import {
+  DocsModal, DebugModal, QuickSearchModal, RiskAndConfirmModals, TokenRecoveryModal,
+} from './components/AppModals';
+import { AddProductModal, GlobalSearchModal, OpenApiImportModal, WizardModal } from './components/ConfigModals';
+import { AuditDrawer, DraftsCenterDrawer } from './components/AuditAndDrafts';
+import { CallDetailDrawer } from './components/CallDetailDrawer';
 
-type TabKey = 'dashboard' | 'profiles' | 'credentials' | 'observability' | 'settings';
-
-const NAV_ITEMS: { key: TabKey; label: string; icon: any }[] = [
-  { key: 'dashboard', label: '概览 Dashboard', icon: LayoutDashboard },
-  { key: 'profiles', label: '配置档与工具', icon: Layers },
-  { key: 'credentials', label: '凭证管理', icon: KeyRound },
-  { key: 'observability', label: '调用观测', icon: Activity },
-  { key: 'settings', label: '系统设置', icon: SettingsIcon },
+const NAV_ITEMS: { key: TabKey; label: string; icon: string; title: string; sub: string }[] = [
+  { key: 'overview', label: '概览', icon: 'dashboard', title: '概览 Dashboard', sub: '服务运行态势、MCP 接入配置与快捷操作' },
+  { key: 'profiles', label: '配置档与工具', icon: 'layers', title: '配置档与工具', sub: '产品白名单、暴露模式、多草稿编辑与模型视角实时预览' },
+  { key: 'credentials', label: '凭证管理', icon: 'key', title: '凭证管理', sub: '云凭证来源、配置档绑定关系与真实 STS 连接验证' },
+  { key: 'observability', label: '调用观测', icon: 'activity', title: '调用观测', sub: 'SSE 实时调用流、错误码聚合、真实分段耗时与参数重放' },
+  { key: 'settings', label: '系统设置', icon: 'settings', title: '系统设置', sub: '访问鉴权 Token、Host 白名单与观测存储配置' },
 ];
 
-export default function App() {
-  const [tab, setTab] = useState<TabKey>('dashboard');
-  const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [needAuth, setNeedAuth] = useState(false);
-  const [tokenInput, setTokenInput] = useState('');
-  const [loadError, setLoadError] = useState<string | null>(null);
+function Shell() {
+  const {
+    bootstrap, tab, setTab, theme, toggleTheme, draftCount,
+    setWizardOpen, quickSearchOpen, setQuickSearchOpen, setAuditOpen, setDocsOpen, setDraftsCenterOpen,
+    jumpToTokenSettings, sessions, configVersion,
+  } = useConsole();
 
-  const refreshBootstrap = useCallback(async () => {
-    try {
-      const b = await api.bootstrap();
-      setBootstrap(b);
-      setNeedAuth(false);
-      setLoadError(null);
-    } catch (e: any) {
-      if (e.message !== '需要有效的管理 Token') setLoadError(e.message);
-    }
-  }, []);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+
+  // 全局快捷键 Ctrl/Cmd + K 打开快速搜索
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((prev: boolean) => !prev);
+      }
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [setQuickSearchOpen]);
 
   useEffect(() => {
-    refreshBootstrap().finally(() => setLoading(false));
-    const onAuth = () => setNeedAuth(true);
-    window.addEventListener('auth-required', onAuth);
-    return () => window.removeEventListener('auth-required', onAuth);
-  }, [refreshBootstrap]);
+    setMobileNavOpen(false);
+  }, [tab]);
 
-  const submitToken = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAdminToken(tokenInput.trim());
-    try {
-      await refreshBootstrap();
-      setTokenInput('');
-    } catch {
-      toast('Token 无效，请重新输入', 'error');
-    }
-  };
+  const currentNav = NAV_ITEMS.find((n) => n.key === tab) || NAV_ITEMS[0];
+  const onlineSessionCount = sessions.filter((s) => s.online).length;
+
+  const showSecurityBanner = !!bootstrap && !bootstrap.server.loopback && (!bootstrap.auth.admin_auth_enabled || !bootstrap.auth.mcp_auth_enabled);
 
   return (
-    <div className="min-h-screen flex">
-      <ToastHost />
-
-      {/* 侧边栏 */}
-      <aside className="w-60 shrink-0 bg-slate-900 text-slate-300 flex flex-col fixed inset-y-0 left-0 z-20">
-        <div className="px-5 py-5 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">A</div>
-            <div>
-              <div className="text-sm font-semibold text-white leading-tight">Aliyun Meta MCP</div>
-              <div className="text-[11px] text-slate-400 mt-0.5">OpenAPI 动态服务平台</div>
+    <>
+      <a href="#main-content" className="skip-link">跳转到主要内容</a>
+      <div className="app-shell">
+        <aside className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`} id="sidebar" aria-label="主导航">
+          <div className="brand-block">
+            <div className="od-row" style={{ '--od-gap': '10px' } as any}>
+              <div className="brand-mark" aria-hidden="true">A</div>
+              <div className="od-stack" style={{ '--od-gap': '1px' } as any}>
+                <span className="brand-title">Aliyun Meta MCP</span>
+                <span className="brand-sub">OpenAPI 动态服务平台</span>
+              </div>
             </div>
           </div>
-        </div>
-        <nav className="flex-1 py-4 px-3 space-y-1">
-          {NAV_ITEMS.map((it) => {
-            const Icon = it.icon;
-            const active = tab === it.key;
-            return (
+
+          <nav className="nav-list" id="nav-list">
+            {NAV_ITEMS.map((n) => (
               <button
-                key={it.key}
-                onClick={() => setTab(it.key)}
-                className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${
-                  active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
+                key={n.key}
+                type="button"
+                className="nav-item"
+                aria-current={tab === n.key ? 'page' : undefined}
+                onClick={() => setTab(n.key)}
               >
-                <Icon className="w-4 h-4" /> {it.label}
+                <Icon name={n.icon} size={17} />
+                <span className="od-fill">{n.label}</span>
+                {n.key === 'profiles' && draftCount > 0 && <span className="nav-badge">{draftCount}</span>}
+                {n.key === 'overview' && onlineSessionCount > 0 && <span className="nav-badge">{onlineSessionCount}</span>}
               </button>
-            );
-          })}
-        </nav>
-        {bootstrap && (
-          <div className="p-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
-            <div className="flex items-center gap-1.5"><Server className="w-3 h-3" /> <span className="font-mono">{bootstrap.server.host}:{bootstrap.server.port}</span></div>
-            <div>版本 v{bootstrap.version}</div>
-          </div>
-        )}
-      </aside>
+            ))}
+          </nav>
 
-      {/* 主区域 */}
-      <div className="flex-1 ml-60 flex flex-col min-w-0">
-        <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">{NAV_ITEMS.find((n) => n.key === tab)?.label}</h1>
-            <p className="text-xs text-slate-500 mt-0.5">基于阿里云 OpenAPI 元数据驱动的 HTTP MCP 服务与实时运维控制台</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {bootstrap && (
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${bootstrap.server.loopback ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'}`}>
-                <span className="w-1.5 h-1.5 rounded-full bg-current" />
-                {bootstrap.server.loopback ? '本机模式' : '远程模式'}
-              </span>
-            )}
-            <button
-              onClick={() => {
-                setTokenInput(getAdminToken());
-                setNeedAuth(true);
-              }}
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              管理 Token
-            </button>
-          </div>
-        </header>
-
-        <main className="p-6 flex-1">
-          {/* 安全/凭证提示横幅 */}
-          {bootstrap && (bootstrap as any) && <SafetyBanners bootstrap={bootstrap} onGoSettings={() => setTab('settings')} onGoCreds={() => setTab('credentials')} />}
-
-          {loading ? (
-            <div className="py-24 text-center text-slate-400 text-sm">正在连接服务端...</div>
-          ) : loadError && !needAuth ? (
-            <div className="bg-white rounded-xl border border-rose-200 p-8 text-center max-w-lg mx-auto">
-              <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto mb-3" />
-              <div className="font-medium text-slate-800">无法连接到后端服务</div>
-              <div className="text-xs text-slate-500 mt-2">{loadError}</div>
-              <button onClick={() => refreshBootstrap()} className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-xs text-white">重试连接</button>
-            </div>
-          ) : bootstrap ? (
-            <>
-              {tab === 'dashboard' && <Dashboard bootstrap={bootstrap} onNavigate={(t) => setTab(t as TabKey)} />}
-              {tab === 'profiles' && <ProfilesPage bootstrap={bootstrap} onRefresh={refreshBootstrap} />}
-              {tab === 'credentials' && <CredentialsPage bootstrap={bootstrap} onRefresh={refreshBootstrap} />}
-              {tab === 'observability' && <ObservabilityPage bootstrap={bootstrap} />}
-              {tab === 'settings' && <SettingsPage bootstrap={bootstrap} onRefresh={refreshBootstrap} />}
-            </>
-          ) : null}
-        </main>
-      </div>
-
-      {/* Token 登录弹窗 */}
-      {needAuth && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-slate-900 text-base flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-blue-600" /> 管理后台访问验证
-              </h3>
+          <div className="sidebar-foot">
+            <div className="server-card" id="sidebar-server-card">
+              <div className="od-row" style={{ '--od-gap': '7px' } as any}>
+                <span className="dot" style={{ background: bootstrap ? 'var(--green-dot)' : '#f59e0b' }} />
+                <span className="server-card-title">{bootstrap ? 'MCP 服务运行中' : '正在连接服务端...'}</span>
+                {bootstrap && <span className="mono" style={{ marginLeft: 'auto', fontSize: 10.5, color: '#94a3b8' }}>v{bootstrap.version}</span>}
+              </div>
+              <div className="server-meta mono">
+                {bootstrap ? `${bootstrap.server.host}${bootstrap.server.loopback ? '（本机回环）' : '（外部可访问）'}:${bootstrap.server.port}` : '连接中'}
+              </div>
               {bootstrap && (
-                <button onClick={() => setNeedAuth(false)} className="text-slate-400 hover:text-slate-600"><X className="w-4 h-4" /></button>
+                <div className="od-stack" style={{ '--od-gap': '5px', marginTop: 9 } as any}>
+                  <div className="od-cluster" style={{ '--od-gap': '5px', flexWrap: 'wrap' } as any}>
+                    <button
+                      type="button"
+                      className={`badge ${bootstrap.auth.admin_auth_enabled ? 'badge-green' : 'badge-amber'}`}
+                      style={{ cursor: 'pointer', border: '1px solid transparent' }}
+                      onClick={() => jumpToTokenSettings('admin')}
+                      title="点击前往设置管理后台 Token 鉴权"
+                    >
+                      {bootstrap.auth.admin_auth_enabled ? '管理 Token 已开启' : '管理 Token 未开启'}
+                    </button>
+                  </div>
+                  <div className="od-cluster" style={{ '--od-gap': '5px' } as any}>
+                    <button
+                      type="button"
+                      className={`badge ${bootstrap.auth.mcp_auth_enabled ? 'badge-blue' : 'badge-amber'}`}
+                      style={{ cursor: 'pointer', border: '1px solid transparent' }}
+                      onClick={() => jumpToTokenSettings('mcp')}
+                      title="点击前往设置 MCP 访问鉴权"
+                    >
+                      {bootstrap.auth.mcp_auth_enabled ? 'MCP 鉴权已开启' : 'MCP 鉴权未开启'}
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>配置版本 <span className="mono">v{configVersion}</span></div>
+                </div>
               )}
             </div>
-            <form onSubmit={submitToken} className="space-y-4">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                服务端启用了管理 Token 鉴权（可通过环境变量 <code className="font-mono">ADMIN_TOKEN</code> 或启动参数 <code className="font-mono">--admin-token</code> 设置）。请输入管理 Token 以继续操作。
-              </p>
-              <input
-                type="password"
-                autoFocus
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                placeholder="输入管理 Token"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-mono focus:outline-hidden focus:ring-2 focus:ring-blue-500/30"
-              />
-              <button type="submit" className="w-full rounded-lg bg-blue-600 hover:bg-blue-700 py-2.5 text-sm font-medium text-white">
-                验证并进入
+
+            <div className="od-stack" style={{ '--od-gap': '6px', marginTop: 8 } as any}>
+              <button type="button" className="sidebar-docs-btn" onClick={() => setAuditOpen(true)}>
+                <Icon name="clock" size={14} /> 变更记录与回滚
               </button>
-            </form>
+              <button type="button" className="sidebar-docs-btn" onClick={() => setDocsOpen(true)}>
+                <Icon name="book" size={14} /> 接入指南与协议说明
+              </button>
+            </div>
           </div>
+        </aside>
+
+        {mobileNavOpen && <button type="button" className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} aria-label="关闭导航菜单" />}
+
+        <div className="main-wrap">
+          <header className="topbar">
+            <div className="topbar-left">
+              <button
+                type="button"
+                className="hamburger-btn icon-only-btn"
+                aria-label="打开导航菜单"
+                aria-expanded={mobileNavOpen}
+                onClick={() => setMobileNavOpen(!mobileNavOpen)}
+              >
+                <Icon name="menu" size={18} />
+              </button>
+              <div>
+                <h1>{currentNav.title}</h1>
+                <p className="topbar-sub">{currentNav.sub}</p>
+              </div>
+            </div>
+
+            <div className="topbar-actions">
+              {draftCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ background: 'var(--amber-bg)', borderColor: 'var(--amber-border)', color: 'var(--amber-text)', fontWeight: 600 }}
+                  onClick={() => setDraftsCenterOpen(true)}
+                  title="查看并处理未保存草稿"
+                >
+                  <span className="color-dot-draft" /> 未保存更改 ({draftCount})
+                </button>
+              )}
+              <button type="button" className="btn btn-outline" onClick={() => setQuickSearchOpen(true)} aria-label={`全局快速搜索接口，快捷键 ${isMac ? '⌘K' : 'Ctrl K'}`}>
+                <Icon name="search" size={14} />
+                <span className="quick-search-text">快速搜索接口</span>
+                <kbd className="mono" style={{ fontSize: 11, color: 'var(--text-3)', background: 'var(--surface-muted)', padding: '1px 5px', borderRadius: 3, border: '1px solid var(--border)' }}>
+                  {isMac ? '⌘K' : 'Ctrl K'}
+                </kbd>
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-icon-only"
+                onClick={toggleTheme}
+                aria-label={theme === 'light' ? '切换到深色模式' : '切换到浅色模式'}
+                title={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
+              >
+                <Icon name={theme === 'light' ? 'moon' : 'sun'} size={15} />
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
+                <Icon name="plus" size={14} /> 新建配置档
+              </button>
+            </div>
+          </header>
+
+          <main className="content" id="main-content" tabIndex={-1}>
+            {showSecurityBanner && bootstrap && (
+              <div className="security-banner" role="alert">
+                <div>
+                  <strong>⚠ 非本机监听安全提醒：</strong>服务当前监听 <code className="mono">{bootstrap.server.host}:{bootstrap.server.port}</code>（局域网/公网可达），
+                  {!bootstrap.auth.admin_auth_enabled && !bootstrap.auth.mcp_auth_enabled
+                    ? '管理后台与 MCP 接口均未开启 Token 鉴权，存在凭证泄露与云资源被越权调用的风险！'
+                    : !bootstrap.auth.admin_auth_enabled
+                      ? '管理后台 Token 未开启，外部访问者可直接修改白名单与凭证配置！'
+                      : 'MCP 接口 Token 未开启，外部访问者可不经鉴权调用云接口！'}
+                </div>
+                <div className="od-cluster" style={{ '--od-gap': '8px' } as any}>
+                  {!bootstrap.auth.admin_auth_enabled && (
+                    <button type="button" className="btn-banner" onClick={() => jumpToTokenSettings('admin')}>立即开启管理 Token</button>
+                  )}
+                  {!bootstrap.auth.mcp_auth_enabled && (
+                    <button type="button" className="btn btn-sm btn-outline" style={{ background: 'var(--surface)' }} onClick={() => jumpToTokenSettings('mcp')}>开启 MCP 鉴权</button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {tab === 'overview' && <Dashboard />}
+            {tab === 'profiles' && <ProfilesPage />}
+            {tab === 'credentials' && <CredentialsPage />}
+            {tab === 'observability' && <ObservabilityPage />}
+            {tab === 'settings' && <SettingsPage />}
+          </main>
         </div>
-      )}
-    </div>
+      </div>
+
+      {/* 全局弹窗与抽屉 */}
+      <RiskAndConfirmModals />
+      <TokenRecoveryModal />
+      <DebugModal />
+      <QuickSearchModal />
+      <DocsModal />
+      <WizardModal />
+      <GlobalSearchModal />
+      <AddProductModal />
+      <OpenApiImportModal />
+      <AuditDrawer />
+      <DraftsCenterDrawer />
+      <CallDetailDrawer />
+      <ToastBridge />
+    </>
   );
 }
 
-function SafetyBanners({
-  bootstrap,
-  onGoSettings,
-  onGoCreds,
-}: {
-  bootstrap: Bootstrap;
-  onGoSettings: () => void;
-  onGoCreds: () => void;
-}) {
-  const [hideCredTip, setHideCredTip] = useState(false);
-  const hasAnyCred = bootstrap.env.has_ak_env || bootstrap.credentials.some((c) => c.has_secret || c.kind === 'profile');
-
+export default function App() {
   return (
-    <div className="space-y-2 mb-5">
-      {!bootstrap.server.loopback && !bootstrap.auth.admin_auth_enabled && (
-        <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
-          <span>⚠ 当前服务监听在非本机地址但未设置「管理后台 Token」，任何能访问此端口的人都可修改您的配置和凭证。</span>
-          <button onClick={onGoSettings} className="font-semibold underline ml-4 shrink-0">立即设置</button>
-        </div>
-      )}
-      {!bootstrap.server.loopback && !bootstrap.auth.mcp_auth_enabled && (
-        <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-          <span>⚠ MCP HTTP 端点暴露在非本机网络且未开启 Bearer Token 鉴权，建议开启以保护您的云资源。</span>
-          <button onClick={onGoSettings} className="font-semibold underline ml-4 shrink-0">去开启</button>
-        </div>
-      )}
-      {!hasAnyCred && !hideCredTip && (
-        <div className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs text-sky-900">
-          <span>ℹ 尚未检测到阿里云 AK 凭证，工具调用将因缺少凭证而失败。可在「凭证管理」中添加，或通过环境变量 ALIBABA_CLOUD_ACCESS_KEY_ID / SECRET 传入。</span>
-          <div className="flex items-center gap-3 shrink-0 ml-4">
-            <button onClick={onGoCreds} className="font-semibold underline">去添加</button>
-            <button onClick={() => setHideCredTip(true)} className="text-slate-500 hover:text-slate-700"><X className="w-3.5 h-3.5" /></button>
-          </div>
-        </div>
-      )}
-    </div>
+    <ConsoleProvider>
+      <Shell />
+    </ConsoleProvider>
   );
 }

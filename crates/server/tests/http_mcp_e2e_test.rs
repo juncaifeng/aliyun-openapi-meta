@@ -48,8 +48,7 @@ async fn http_mcp_auth_hot_reload_and_observability() {
             apis: vec!["GetCallerIdentity".into(), "AssumeRole".into()],
             exclude: vec![],
             base_url: None,
-            auth: None,
-        }],
+            auth: None, locked: false, unlocked_apis: None }],
     };
 
     let mut cfg = ServerConfig::default();
@@ -61,6 +60,7 @@ async fn http_mcp_auth_hot_reload_and_observability() {
         access_key_secret: Some("offline_fake_secret_for_param_check".into()),
         security_token: None,
         profile_name: None,
+            last_verified_at_ms: None,
     });
     cfg.admin_token = Some(ADMIN_TOK.into());
     cfg.mcp_auth_token = Some(MCP_TOK.into());
@@ -140,8 +140,7 @@ async fn http_mcp_auth_hot_reload_and_observability() {
         apis: vec!["GetCallerIdentity".into()],
         exclude: vec![],
         base_url: None,
-        auth: None,
-    }];
+        auth: None, locked: false, unlocked_apis: None }];
     let upd = client
         .put(format!("{base}/api/profiles/default"))
         .header("Authorization", format!("Bearer {ADMIN_TOK}"))

@@ -7,7 +7,24 @@ use std::sync::{Mutex, RwLock};
 use tokio::sync::broadcast;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallTiming {
+    pub precheck_ms: u64,
+    pub serialize_ms: u64,
+    pub sign_ms: u64,
+    pub network_ms: u64,
+    pub network_executed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ErrorCodeCount {
+    pub code: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CallRecord {
+    #[serde(default)]
+    pub timing: Option<CallTiming>,
     pub id: String,
     pub timestamp_ms: i64,
     pub profile: String,
@@ -33,6 +50,7 @@ pub struct CallQuery {
     pub profile: Option<String>,
     pub tool: Option<String>,
     pub success: Option<String>,
+    pub error_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -173,6 +191,12 @@ impl ObservabilityStore {
                 params_vec.push(Box::new(format!("%{}%", t.trim())));
             }
         }
+        if let Some(ec) = &q.error_code {
+            if !ec.trim().is_empty() {
+                conds.push(format!("json_extract(record_json, '$.error_code') = ?{}", params_vec.len() + 1));
+                params_vec.push(Box::new(ec.trim().to_string()));
+            }
+        }
         if let Some(s) = &q.success {
             if s == "true" || s == "false" {
                 conds.push(format!("success = ?{}", params_vec.len() + 1));
@@ -210,6 +234,27 @@ impl ObservabilityStore {
             }
         }
         (items, total)
+    }
+
+    pub fn error_code_counts(&self, limit: usize) -> Vec<ErrorCodeCount> {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+        if let Ok(mut stmt) = conn.prepare("SELECT record_json FROM calls WHERE success = 0 ORDER BY ts DESC LIMIT 2000") {
+            if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
+                for r in rows.flatten() {
+                    if let Ok(rec) = serde_json::from_str::<CallRecord>(&r) {
+                        let code = rec.error_code.filter(|s| !s.is_empty()).unwrap_or_else(|| {
+                            rec.http_status.map(|s| format!("HTTP {s}")).unwrap_or_else(|| "UnknownError".into())
+                        });
+                        *map.entry(code).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        let mut vec: Vec<ErrorCodeCount> = map.into_iter().map(|(code, count)| ErrorCodeCount { code, count }).collect();
+        vec.sort_by(|a, b| b.count.cmp(&a.count).then(a.code.cmp(&b.code)));
+        vec.truncate(limit);
+        vec
     }
 
     pub fn stats(&self) -> StatsData {
@@ -303,10 +348,10 @@ mod tests {
                 error_code: None,
                 request_id: None,
                 truncated: false,
-                response_preview: Some("ok".into()),
+                response_preview: Some("ok".into()), timing: None,
             });
         }
-        let (items, total) = store.query(&CallQuery { limit: None, offset: None, profile: None, tool: None, success: Some("true".into()) });
+        let (items, total) = store.query(&CallQuery { limit: None, offset: None, profile: None, tool: None, success: Some("true".into()), error_code: None });
         assert_eq!(total, 3);
         assert_eq!(items.len(), 3);
         let stats = store.stats();

@@ -62,7 +62,8 @@ impl From<serde_yaml::Error> for Error {
 }
 impl From<reqwest::Error> for Error {
     fn from(e: reqwest::Error) -> Self {
-        Error::Http(e)
+        // 移除 URL，防止查询串中的 AccessKeyId / Signature / SecurityToken 泄露到观测日志与界面报错
+        Error::Http(e.without_url())
     }
 }
 impl Error {
