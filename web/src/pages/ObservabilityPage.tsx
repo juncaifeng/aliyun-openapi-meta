@@ -49,12 +49,12 @@ function sameFilter(a: FilterShape, b: FilterShape): boolean {
 }
 
 export function ObservabilityPage() {
-  const { bootstrap, setCallDrawer, callsRevision } = useConsole();
+  const { bootstrap, setCallDrawer, callsRevision, failuresOnly } = useConsole();
 
   const [toolInput, setToolInput] = useState('');
   const [debouncedTool, setDebouncedTool] = useState('');
   const [profile, setProfile] = useState('__all__');
-  const [success, setSuccess] = useState('__all__');
+  const [success, setSuccess] = useState(failuresOnly ? 'false' : '__all__');
   const [errorCode, setErrorCode] = useState('');
   const [page, setPage] = useState(1);
 
@@ -105,20 +105,6 @@ export function ObservabilityPage() {
     fetchList();
   }, [fetchList, callsRevision]);
 
-  // Dashboard「查看失败记录」等外部预设筛选事件
-  useEffect(() => {
-    const h = (e: Event) => {
-      const d = (e as CustomEvent).detail || {};
-      if (d.success !== undefined) setSuccess(d.success || '__all__');
-      if (d.profile !== undefined) setProfile(d.profile || '__all__');
-      if (d.tool !== undefined) setToolInput(d.tool || '');
-      if (d.errorCode !== undefined) setErrorCode(d.errorCode || '');
-      setPage(1);
-    };
-    window.addEventListener('obs-preset-filter', h);
-    return () => window.removeEventListener('obs-preset-filter', h);
-  }, []);
-
   // SSE 实时流（自动重连，暂停时断开，最新过滤条件通过 ref 读取）
   const filterRef = useRef({ page, profile, success, toolInput, errorCode });
   filterRef.current = { page, profile, success, toolInput, errorCode };
@@ -141,7 +127,6 @@ export function ObservabilityPage() {
           if (!active) return;
           retryDelay = 1500;
           const f = filterRef.current;
-          setTotal((t) => t + 1);
           if (!rec.success && rec.error_code) {
             setErrorCodes((prev) => {
               const found = prev.find((e) => e.code === rec.error_code);
@@ -149,13 +134,14 @@ export function ObservabilityPage() {
               return [{ code: rec.error_code!, count: 1 }, ...prev].slice(0, 8);
             });
           }
-          if (f.page !== 1) return;
           // 按当前筛选条件决定是否插入当前页
           if (f.profile !== '__all__' && rec.profile !== f.profile) return;
           if (f.success !== '__all__' && String(rec.success) !== f.success) return;
           if (f.errorCode && rec.error_code !== f.errorCode) return;
           if (f.toolInput.trim() && !`${rec.tool_name} ${rec.action} ${rec.product}`.toLowerCase().includes(f.toolInput.trim().toLowerCase())) return;
 
+          setTotal((t) => t + 1);
+          if (f.page !== 1) return;
           setRecords((prev) => {
             if (prev.some((r) => r.id === rec.id)) return prev;
             return [rec, ...prev].slice(0, PAGE_SIZE);
@@ -262,8 +248,8 @@ export function ObservabilityPage() {
             <input
               type="search"
               className="input"
-              style={{ paddingLeft: 30, minWidth: 210 }}
-              placeholder="按工具名过滤（即时匹配）"
+              style={{ paddingLeft: 30 }}
+              placeholder="搜索工具名称"
               value={toolInput}
               onChange={(e) => { setToolInput(e.target.value); setPage(1); }}
               aria-label="按工具名过滤"
@@ -298,7 +284,7 @@ export function ObservabilityPage() {
       </div>
 
       <div className="bookmark-bar" style={{ padding: '0 2px' }}>
-        <span style={{ fontSize: 12, color: 'var(--text-3)' }}>筛选书签：</span>
+        <span style={{ fontSize: 12, color: 'var(--text-3)' }}>筛选书签</span>
         {allBookmarks.map((bm) => {
           const active = sameFilter(currentFilter, bm.f);
           return (
@@ -333,7 +319,7 @@ export function ObservabilityPage() {
 
       <div className="od-stack" style={{ '--od-gap': '8px' } as any}>
         <div className="od-cluster" style={{ '--od-gap': '8px', padding: '0 2px', flexWrap: 'wrap' } as any}>
-          <span style={{ fontSize: 12, color: 'var(--text-3)' }}>错误码聚合（点击筛选）：</span>
+          <span style={{ fontSize: 12, color: 'var(--text-3)' }}>按错误码筛选</span>
           {errorCodes.length === 0 ? (
             <span style={{ fontSize: 12, color: 'var(--text-3)' }}>暂无错误记录</span>
           ) : (
@@ -354,9 +340,9 @@ export function ObservabilityPage() {
 
         {activeTags.length > 0 && (
           <div className="obs-active-tags" aria-label="当前生效筛选">
-            <span style={{ fontSize: 12, color: 'var(--text-3)' }}>生效筛选：</span>
+            <span style={{ fontSize: 12, color: 'var(--text-3)' }}>当前筛选</span>
             {activeTags.map((t) => (
-              <span key={t.key} className="chip" style={{ background: 'var(--brand-soft)', borderColor: 'var(--brand-border)', color: 'var(--brand-hover)', fontSize: 12 }}>
+              <span key={t.key} className="chip" style={{ background: 'var(--brand-soft)', borderColor: 'var(--brand-border)', color: 'var(--brand-soft-text)', fontSize: 12 }}>
                 {t.label}
                 <button type="button" className="chip-remove" onClick={t.clear} aria-label={`移除筛选 ${t.label}`}>×</button>
               </span>
@@ -434,7 +420,7 @@ export function ObservabilityPage() {
                     <span>· <span className="mono">{r.duration_ms}ms</span></span>
                     <span>· <span className="mono">{formatTime(r.timestamp_ms)}</span></span>
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--brand-soft-text)', marginTop: 8, fontWeight: 600 }}>查看详情与重放 →</div>
+                  <div style={{ fontSize: 12, color: 'var(--brand-soft-text)', marginTop: 8, fontWeight: 600 }}>查看详情与重放</div>
                 </button>
               ))}
             </div>

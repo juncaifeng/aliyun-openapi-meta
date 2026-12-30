@@ -3,7 +3,7 @@ import { useConsole } from '../../context/ConsoleContext';
 import type { MatchedDetail, PreviewResult, Profile } from '../../types';
 import { CopyBtn } from '../../components/Primitives';
 import { Icon } from '../../components/Icon';
-import { mcpBaseUrl } from '../Dashboard';
+import { mcpBaseUrl } from '../../utils';
 
 interface SimStep {
   title: string;
@@ -240,9 +240,16 @@ export function PreviewPanel({ profile, pv, loading }: { profile: Profile; pv?: 
       <div className="panel-head" style={{ padding: '14px 16px' }}>
         <div>
           <h2 className="panel-title">模型视角预览</h2>
-          <p className="panel-sub">服务端真实规则引擎 · 随草稿实时计算{loading ? '（更新中…）' : ''}</p>
+          <p className="panel-sub">根据当前草稿实时计算{loading ? '（更新中…）' : ''}</p>
         </div>
-        <span className="badge badge-blue mono" style={{ fontSize: 12 }}>{toolCount} 个工具</span>
+        <div className="od-cluster">
+          <span className="badge badge-blue mono">{toolCount} 个工具</span>
+          <button type="button" className="btn btn-sm btn-outline preview-jump" onClick={() => {
+            const editor = document.getElementById('profile-editor-col');
+            editor?.focus({ preventScroll: true });
+            editor?.scrollIntoView({ block: 'start' });
+          }}>返回编辑</button>
+        </div>
       </div>
       <div className="panel-body" style={{ padding: '14px 16px' }}>
         <div className="seg-tabs" role="tablist" aria-label="预览视图切换" style={{ width: '100%', marginBottom: 12 }}>

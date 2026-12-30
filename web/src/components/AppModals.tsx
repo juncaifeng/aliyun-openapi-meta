@@ -3,6 +3,8 @@ import { api, getAdminToken, setAdminToken } from '../api';
 import { useConsole } from '../context/ConsoleContext';
 import { OdDialog } from './Primitives';
 import { Icon } from './Icon';
+import { NAV_ITEMS } from '../navigation';
+import type { GlobalSearchItem } from '../types';
 import { prettyJsonMaybe, redactTextSecrets, toast } from '../utils';
 
 export function RiskAndConfirmModals() {
@@ -320,64 +322,115 @@ export function DebugModal() {
 export function QuickSearchModal() {
   const { quickSearchOpen, setQuickSearchOpen, setTab, setDebugTarget } = useConsole();
   const [q, setQ] = useState('');
-  const [tools, setTools] = useState<{ action: string; tool_key: string; product: string; description_zh: string }[]>([]);
+  const [tools, setTools] = useState<GlobalSearchItem[]>([]);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [index, setIndex] = useState(0);
+  const input = React.useRef<HTMLInputElement>(null);
+  const keyword = q.trim();
+  const pages = NAV_ITEMS.filter(n => n.label.includes(keyword));
+  const count = pages.length + tools.length;
 
   useEffect(() => {
-    if (!quickSearchOpen) return;
-    setQ('');
-    setTools([]);
+    if (quickSearchOpen) input.current?.focus();
+    else {
+      setQ('');
+      setTools([]);
+      setIndex(0);
+      setStatus('idle');
+    }
   }, [quickSearchOpen]);
 
   useEffect(() => {
-    if (!quickSearchOpen) return;
-    const t = setTimeout(async () => {
+    if (!quickSearchOpen || !keyword) return;
+    let active = true;
+    const timer = setTimeout(async () => {
       try {
-        const r = await api.globalSearch(q.trim() || '实例', undefined, 10);
-        setTools(r.items.map((x) => ({ action: x.action, tool_key: x.tool_key, product: x.product, description_zh: x.description_zh })));
-      } catch { setTools([]); }
+        const r = await api.globalSearch(keyword, undefined, 10);
+        if (active) {
+          setTools(r.items);
+          setStatus('idle');
+        }
+      } catch {
+        if (active) setStatus('error');
+      }
     }, 200);
-    return () => clearTimeout(t);
-  }, [q, quickSearchOpen]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [keyword, quickSearchOpen]);
 
-  const navItems = [
-    { key: 'overview' as const, label: '概览', icon: 'dashboard' },
-    { key: 'profiles' as const, label: '配置档与工具', icon: 'layers' },
-    { key: 'credentials' as const, label: '凭证管理', icon: 'key' },
-    { key: 'observability' as const, label: '调用观测', icon: 'activity' },
-    { key: 'settings' as const, label: '系统设置', icon: 'settings' },
-  ];
+  useEffect(() => {
+    if (quickSearchOpen) document.getElementById(`quick-option-${index}`)?.scrollIntoView({ block: 'nearest' });
+  }, [quickSearchOpen, index, count]);
+
+  const choose = (i: number) => {
+    const page = pages[i];
+    const tool = tools[i - pages.length];
+    if (!page && !tool) return;
+    setQuickSearchOpen(false);
+    if (page) setTab(page.key);
+    else setDebugTarget({ product: tool.product, api: tool.action, version: tool.version, toolLabel: tool.tool_key });
+  };
+
+  const option = (i: number) => ({
+    id: `quick-option-${i}`, role: 'option', 'aria-selected': i === index,
+    tabIndex: -1, className: 'command-option', onClick: () => choose(i),
+  });
 
   return (
-    <OdDialog open={quickSearchOpen} onClose={() => setQuickSearchOpen(false)} kind="modal-lg" title="快速搜索">
-      <input
-        className="input"
-        autoFocus
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="搜索工具接口、产品或控制台页面..."
-        style={{ marginBottom: 14 }}
-      />
-      <div className="od-stack" style={{ '--od-gap': '8px', maxHeight: 420, overflowY: 'auto' } as any}>
-        <div style={{ fontSize: 12, color: 'var(--text-3)', fontWeight: 600 }}>页面导航</div>
-        {navItems.filter((n) => !q || n.label.toLowerCase().includes(q.toLowerCase())).map((n) => (
-          <button key={n.key} type="button" className="search-result" style={{ width: '100%', textAlign: 'left' }} onClick={() => { setQuickSearchOpen(false); setTab(n.key); }}>
-            <span className="od-row" style={{ '--od-gap': '10px' } as any}><Icon name={n.icon} size={17} /> <strong style={{ fontSize: 13 }}>{n.label}</strong></span>
-            <span style={{ fontSize: 12, color: 'var(--text-3)' }}>前往 →</span>
-          </button>
-        ))}
-        <div style={{ fontSize: 12, color: 'var(--text-3)', fontWeight: 600, marginTop: 8 }}>工具接口（点击试调）</div>
-        {tools.map((t) => (
-          <div key={t.tool_key} className="search-result od-row" style={{ justifyContent: 'space-between' } as any}>
-            <div className="od-field">
-              <span className="mono" style={{ fontSize: 13, fontWeight: 600 }}>{t.tool_key}</span>
-              <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{t.description_zh || t.action}</span>
-            </div>
-            <button type="button" className="btn btn-sm btn-soft" onClick={() => {
+    <OdDialog open={quickSearchOpen} onClose={() => setQuickSearchOpen(false)} title="快速搜索">
+      <div className="command-search">
+        <input
+          className="input" type="search" ref={input} value={q} role="combobox"
+          aria-controls="quick-results" aria-label="搜索页面或工具接口" aria-expanded={quickSearchOpen}
+          aria-activedescendant={count ? `quick-option-${index}` : undefined}
+          autoComplete="off" placeholder="输入页面名、云产品或接口名"
+          onChange={e => {
+            const value = e.target.value;
+            setQ(value);
+            if (value.trim() === keyword) return;
+            setTools([]);
+            setIndex(0);
+            setStatus(value.trim() ? 'loading' : 'idle');
+          }}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === 'Escape') {
+              e.preventDefault();
               setQuickSearchOpen(false);
-              setDebugTarget({ product: t.product, api: t.action, toolLabel: t.tool_key });
-            }}>试调</button>
-          </div>
-        ))}
+            }
+            if (!count) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setIndex(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + count) % count);
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              choose(index);
+            }
+          }}
+        />
+        <div id="quick-results" role="listbox" aria-label="搜索结果">
+          {pages.map((page, i) => (
+            <button type="button" key={page.key} {...option(i)}>
+              <Icon name={page.icon} size={17} />
+              <strong>{page.label}</strong>
+              <small>前往页面</small>
+            </button>
+          ))}
+          {tools.map((tool, i) => (
+            <button type="button" key={`${tool.tool_key}-${tool.version}`} {...option(i + pages.length)}>
+              <Icon name="terminal" size={17} />
+              <span>
+                <strong className="mono">{tool.tool_key}</strong>
+                <small>{tool.description_zh || tool.action}</small>
+              </span>
+              <small>打开试调</small>
+            </button>
+          ))}
+        </div>
+        <p role="status" className="panel-sub">
+          {status === 'error' ? '接口搜索失败，请修改关键词重试。' : status === 'loading' ? '正在搜索接口…'
+            : !count ? '没有匹配的页面或接口，试试产品名或更短的关键词。'
+            : '↑ ↓ 选择　Enter 打开　Esc 关闭'}
+        </p>
       </div>
     </OdDialog>
   );

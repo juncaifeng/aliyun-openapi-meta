@@ -153,3 +153,9 @@ export function diffJsonFields(oldText?: string | null, newText?: string | null)
   }
   return rows;
 }
+
+export function mcpBaseUrl(port: number): string {
+  const loc = window.location;
+  if (loc.port === '5173') return `${loc.protocol}//${loc.hostname}:${port}`;
+  return loc.origin;
+}

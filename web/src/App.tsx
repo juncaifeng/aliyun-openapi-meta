@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ConsoleProvider, ToastBridge, useConsole, type TabKey } from './context/ConsoleContext';
+import { ConsoleProvider, ToastBridge, useConsole } from './context/ConsoleContext';
 import { Icon } from './components/Icon';
 import { Dashboard } from './pages/Dashboard';
 import { ProfilesPage } from './pages/ProfilesPage';
@@ -13,29 +13,27 @@ import { AddProductModal, GlobalSearchModal, OpenApiImportModal, WizardModal } f
 import { AuditDrawer, DraftsCenterDrawer } from './components/AuditAndDrafts';
 import { CallDetailDrawer } from './components/CallDetailDrawer';
 
-const NAV_ITEMS: { key: TabKey; label: string; icon: string; title: string; sub: string }[] = [
-  { key: 'overview', label: '概览', icon: 'dashboard', title: '概览 Dashboard', sub: '服务运行态势、MCP 接入配置与快捷操作' },
-  { key: 'profiles', label: '配置档与工具', icon: 'layers', title: '配置档与工具', sub: '产品白名单、暴露模式、多草稿编辑与模型视角实时预览' },
-  { key: 'credentials', label: '凭证管理', icon: 'key', title: '凭证管理', sub: '云凭证来源、配置档绑定关系与真实 STS 连接验证' },
-  { key: 'observability', label: '调用观测', icon: 'activity', title: '调用观测', sub: 'SSE 实时调用流、错误码聚合、真实分段耗时与参数重放' },
-  { key: 'settings', label: '系统设置', icon: 'settings', title: '系统设置', sub: '访问鉴权 Token、Host 白名单与观测存储配置' },
-];
+import { NAV_ITEMS } from './navigation';
 
 function Shell() {
   const {
-    bootstrap, tab, setTab, theme, toggleTheme, draftCount,
-    setWizardOpen, quickSearchOpen, setQuickSearchOpen, setAuditOpen, setDocsOpen, setDraftsCenterOpen,
+    bootstrap, connection, tab, setTab, theme, toggleTheme, draftCount,
+    setWizardOpen, setQuickSearchOpen, setAuditOpen, setDocsOpen, setDraftsCenterOpen,
     jumpToTokenSettings, sessions, configVersion,
   } = useConsole();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const menuButton = React.useRef<HTMLButtonElement>(null);
+  const sidebar = React.useRef<HTMLElement>(null);
   const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
   // 全局快捷键 Ctrl/Cmd + K 打开快速搜索
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        if (document.querySelector('dialog[open]:not(:has(.command-search))')) return;
         e.preventDefault();
+        setMobileNavOpen(false);
         setQuickSearchOpen((prev: boolean) => !prev);
       }
       if (e.key === 'Escape') setMobileNavOpen(false);
@@ -48,6 +46,18 @@ function Shell() {
     setMobileNavOpen(false);
   }, [tab]);
 
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const close = () => setMobileNavOpen(false);
+    wide.addEventListener('change', close);
+    sidebar.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
+    return () => {
+      wide.removeEventListener('change', close);
+      menuButton.current?.focus({ preventScroll: true });
+    };
+  }, [mobileNavOpen]);
+
   const currentNav = NAV_ITEMS.find((n) => n.key === tab) || NAV_ITEMS[0];
   const onlineSessionCount = sessions.filter((s) => s.online).length;
 
@@ -57,13 +67,13 @@ function Shell() {
     <>
       <a href="#main-content" className="skip-link">跳转到主要内容</a>
       <div className="app-shell">
-        <aside className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`} id="sidebar" aria-label="主导航">
+        <aside ref={sidebar} className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`} id="sidebar" aria-label="主导航">
           <div className="brand-block">
             <div className="od-row" style={{ '--od-gap': '10px' } as any}>
-              <div className="brand-mark" aria-hidden="true">A</div>
+              <div className="brand-mark" aria-hidden="true"><Icon name="boxes" size={24} /></div>
               <div className="od-stack" style={{ '--od-gap': '1px' } as any}>
                 <span className="brand-title">Aliyun Meta MCP</span>
-                <span className="brand-sub">OpenAPI 动态服务平台</span>
+                <span className="brand-sub">OpenAPI 服务控制台</span>
               </div>
             </div>
           </div>
@@ -75,7 +85,7 @@ function Shell() {
                 type="button"
                 className="nav-item"
                 aria-current={tab === n.key ? 'page' : undefined}
-                onClick={() => setTab(n.key)}
+                onClick={() => { setMobileNavOpen(false); setTab(n.key); }}
               >
                 <Icon name={n.icon} size={17} />
                 <span className="od-fill">{n.label}</span>
@@ -85,64 +95,49 @@ function Shell() {
             ))}
           </nav>
 
+          <div className="sidebar-links">
+            <button type="button" className="nav-item" onClick={() => { setMobileNavOpen(false); setAuditOpen(true); }}>
+              <Icon name="clock" size={17} /> 变更记录与回滚
+            </button>
+            <button type="button" className="nav-item" onClick={() => { setMobileNavOpen(false); setDocsOpen(true); }}>
+              <Icon name="book" size={17} /> 接入指南
+            </button>
+          </div>
           <div className="sidebar-foot">
-            <div className="server-card" id="sidebar-server-card">
-              <div className="od-row" style={{ '--od-gap': '7px' } as any}>
-                <span className="dot" style={{ background: bootstrap ? 'var(--green-dot)' : '#f59e0b' }} />
-                <span className="server-card-title">{bootstrap ? 'MCP 服务运行中' : '正在连接服务端...'}</span>
-                {bootstrap && <span className="mono" style={{ marginLeft: 'auto', fontSize: 10.5, color: '#94a3b8' }}>v{bootstrap.version}</span>}
+            <div className="server-card">
+              <div className="od-row server-heading">
+                <span className={`dot ${connection}`} />
+                <strong className="od-fill">{connection === 'online' ? 'MCP 服务运行中' : connection === 'loading' ? '正在连接' : '连接中断'}</strong>
+                {bootstrap && <span className="mono">v{bootstrap.version}</span>}
               </div>
-              <div className="server-meta mono">
-                {bootstrap ? `${bootstrap.server.host}${bootstrap.server.loopback ? '（本机回环）' : '（外部可访问）'}:${bootstrap.server.port}` : '连接中'}
-              </div>
-              {bootstrap && (
-                <div className="od-stack" style={{ '--od-gap': '5px', marginTop: 9 } as any}>
-                  <div className="od-cluster" style={{ '--od-gap': '5px', flexWrap: 'wrap' } as any}>
-                    <button
-                      type="button"
-                      className={`badge ${bootstrap.auth.admin_auth_enabled ? 'badge-green' : 'badge-amber'}`}
-                      style={{ cursor: 'pointer', border: '1px solid transparent' }}
-                      onClick={() => jumpToTokenSettings('admin')}
-                      title="点击前往设置管理后台 Token 鉴权"
-                    >
-                      {bootstrap.auth.admin_auth_enabled ? '管理 Token 已开启' : '管理 Token 未开启'}
+              {bootstrap && <>
+                <div className="server-meta mono">{bootstrap.server.host}:{bootstrap.server.port}</div>
+                <div className="server-meta">{bootstrap.server.loopback ? '仅限本机' : '外部监听'} · 配置版本 v{configVersion}</div>
+                {(['admin', 'mcp'] as const).map((key) => {
+                  const enabled = key === 'admin' ? bootstrap.auth.admin_auth_enabled : bootstrap.auth.mcp_auth_enabled;
+                  return (
+                    <button key={key} type="button" className="auth-link" onClick={() => { setMobileNavOpen(false); jumpToTokenSettings(key); }}>
+                      {key === 'admin' ? '管理 Token' : 'MCP 鉴权'}
+                      <span className={enabled ? 'enabled' : ''}>{enabled ? '已开启' : '未开启'}</span>
+                      <Icon name="chevron-right" size={13} />
                     </button>
-                  </div>
-                  <div className="od-cluster" style={{ '--od-gap': '5px' } as any}>
-                    <button
-                      type="button"
-                      className={`badge ${bootstrap.auth.mcp_auth_enabled ? 'badge-blue' : 'badge-amber'}`}
-                      style={{ cursor: 'pointer', border: '1px solid transparent' }}
-                      onClick={() => jumpToTokenSettings('mcp')}
-                      title="点击前往设置 MCP 访问鉴权"
-                    >
-                      {bootstrap.auth.mcp_auth_enabled ? 'MCP 鉴权已开启' : 'MCP 鉴权未开启'}
-                    </button>
-                  </div>
-                  <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>配置版本 <span className="mono">v{configVersion}</span></div>
-                </div>
-              )}
-            </div>
-
-            <div className="od-stack" style={{ '--od-gap': '6px', marginTop: 8 } as any}>
-              <button type="button" className="sidebar-docs-btn" onClick={() => setAuditOpen(true)}>
-                <Icon name="clock" size={14} /> 变更记录与回滚
-              </button>
-              <button type="button" className="sidebar-docs-btn" onClick={() => setDocsOpen(true)}>
-                <Icon name="book" size={14} /> 接入指南与协议说明
-              </button>
+                  );
+                })}
+              </>}
             </div>
           </div>
         </aside>
 
         {mobileNavOpen && <button type="button" className="sidebar-backdrop" onClick={() => setMobileNavOpen(false)} aria-label="关闭导航菜单" />}
 
-        <div className="main-wrap">
+        <div className="main-wrap" inert={mobileNavOpen}>
           <header className="topbar">
             <div className="topbar-left">
               <button
                 type="button"
                 className="hamburger-btn icon-only-btn"
+                ref={menuButton}
+                aria-controls="sidebar"
                 aria-label="打开导航菜单"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen(!mobileNavOpen)}
@@ -150,7 +145,7 @@ function Shell() {
                 <Icon name="menu" size={18} />
               </button>
               <div>
-                <h1>{currentNav.title}</h1>
+                <h1>{currentNav.label}</h1>
                 <p className="topbar-sub">{currentNav.sub}</p>
               </div>
             </div>
@@ -159,18 +154,19 @@ function Shell() {
               {draftCount > 0 && (
                 <button
                   type="button"
-                  className="btn btn-outline"
+                  className="btn btn-outline draft-button"
+                  aria-label={`未保存更改 ${draftCount} 份`}
                   style={{ background: 'var(--amber-bg)', borderColor: 'var(--amber-border)', color: 'var(--amber-text)', fontWeight: 600 }}
                   onClick={() => setDraftsCenterOpen(true)}
                   title="查看并处理未保存草稿"
                 >
-                  <span className="color-dot-draft" /> 未保存更改 ({draftCount})
+                  <span className="color-dot-draft" /> <span>未保存更改</span>{draftCount}
                 </button>
               )}
-              <button type="button" className="btn btn-outline" onClick={() => setQuickSearchOpen(true)} aria-label={`全局快速搜索接口，快捷键 ${isMac ? '⌘K' : 'Ctrl K'}`}>
+              <button type="button" className="btn btn-outline search-trigger" onClick={() => setQuickSearchOpen(true)} aria-label={`全局快速搜索接口，快捷键 ${isMac ? '⌘K' : 'Ctrl K'}`}>
                 <Icon name="search" size={14} />
-                <span className="quick-search-text">快速搜索接口</span>
-                <kbd className="mono" style={{ fontSize: 11, color: 'var(--text-3)', background: 'var(--surface-muted)', padding: '1px 5px', borderRadius: 3, border: '1px solid var(--border)' }}>
+                <span className="quick-search-text">搜索页面或接口</span>
+                <kbd>
                   {isMac ? '⌘K' : 'Ctrl K'}
                 </kbd>
               </button>
@@ -183,8 +179,8 @@ function Shell() {
               >
                 <Icon name={theme === 'light' ? 'moon' : 'sun'} size={15} />
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
-                <Icon name="plus" size={14} /> 新建配置档
+              <button type="button" className="btn btn-primary new-profile" aria-label="新建配置档" onClick={() => setWizardOpen(true)}>
+                <Icon name="plus" size={16} /> <span>新建配置档</span>
               </button>
             </div>
           </header>
@@ -211,6 +207,10 @@ function Shell() {
               </div>
             )}
 
+            {!bootstrap && <div className="panel panel-body" role="status">
+              {connection === 'offline' ? '暂时无法加载配置，正在自动重试…' : '正在连接 MCP 服务…'}
+            </div>}
+            {bootstrap && connection === 'offline' && <div className="security-banner" role="status">服务连接中断，正在重连。当前显示上次获取的数据。</div>}
             {tab === 'overview' && <Dashboard />}
             {tab === 'profiles' && <ProfilesPage />}
             {tab === 'credentials' && <CredentialsPage />}

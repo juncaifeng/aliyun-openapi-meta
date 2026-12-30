@@ -154,7 +154,7 @@ export function ProfilesPage() {
           </div>
         </div>
 
-        <div id="profile-editor-col">
+        <div id="profile-editor-col" tabIndex={-1}>
           {effective ? (
             <ProfileEditor
               key={effectiveKey}
@@ -176,7 +176,7 @@ export function ProfilesPage() {
           )}
         </div>
 
-        <div className="preview-col sticky-col" id="profile-preview-col">
+        <div className="preview-col sticky-col" id="profile-preview-col" tabIndex={-1}>
           {effective && <PreviewPanel profile={effective} pv={previews[effectiveKey]} loading={previewLoading} />}
         </div>
       </div>

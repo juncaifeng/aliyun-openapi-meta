@@ -31,7 +31,9 @@ interface ConsoleCtxValue {
   bootstrap: Bootstrap | null;
   refreshBootstrap: () => Promise<void>;
   tab: TabKey;
-  setTab: (t: TabKey, opts?: { profileKey?: string }) => void;
+  failuresOnly: boolean;
+  connection: 'loading' | 'online' | 'offline';
+  setTab: (t: TabKey, opts?: { profileKey?: string; failuresOnly?: boolean }) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
 
@@ -115,6 +117,8 @@ export function useConsole(): ConsoleCtxValue {
 
 export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
+  const [connection, setConnection] = useState<ConsoleCtxValue['connection']>('loading');
+  const [failuresOnly, setFailuresOnly] = useState(false);
   const [tab, setTabState] = useState<TabKey>('overview');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -176,6 +180,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const refreshBootstrap = useCallback(async () => {
     const b = await api.bootstrap();
     setBootstrap(b);
+    setConnection('online');
     if (b.config_version) setConfigVersion(b.config_version);
     setSelectedKey((prev) => {
       if (prev) return prev;
@@ -184,7 +189,7 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshBootstrap().catch(() => { /* 401 由事件触发登录弹窗 */ });
+    refreshBootstrap().catch(() => setConnection('offline'));
   }, [refreshBootstrap]);
 
   useEffect(() => {
@@ -203,22 +208,33 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   // 在线会话轮询（3 秒）
   useEffect(() => {
     let stop = false;
+    let pending = false;
     const tick = async () => {
+      if (pending) return;
       try {
+        pending = true;
         const r = await api.sessions();
         if (!stop) {
+          if (!bootstrap) await refreshBootstrap();
+          if (stop) return;
+          setConnection('online');
           setSessions(r.sessions);
           setConfigVersion(r.config_version);
         }
-      } catch { /* 401 或暂不可达忽略 */ }
+      } catch {
+        if (!stop) setConnection('offline');
+      } finally {
+        pending = false;
+      }
     };
-    tick();
+    if (bootstrap) tick();
     const t = setInterval(tick, 3000);
     return () => { stop = true; clearInterval(t); };
-  }, []);
+  }, [bootstrap, refreshBootstrap]);
 
-  const setTab = useCallback((t: TabKey, opts?: { profileKey?: string }) => {
+  const setTab = useCallback((t: TabKey, opts?: { profileKey?: string; failuresOnly?: boolean }) => {
     if (opts?.profileKey) setSelectedKey(opts.profileKey);
+    setFailuresOnly(!!opts?.failuresOnly);
     setTabState(t);
     window.scrollTo({ top: 0 });
   }, []);
@@ -231,11 +247,16 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
   const updateDraft = useCallback((key: string, updater: (p: Profile) => Profile) => {
     setDrafts((prev) => {
       const existing = prev[key];
-      const base = existing
-        ? existing.draft
-        : bootstrap?.profiles.find((p) => p.id === key);
+      const saved = bootstrap?.profiles.find(p => p.id === key);
+      const base = existing?.draft ?? saved;
       if (!base) return prev;
       const nextDraft = updater(JSON.parse(JSON.stringify(base)));
+      if (saved && !existing?.isNew && JSON.stringify(saved) === JSON.stringify(nextDraft)) {
+        if (!existing) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      }
       return { ...prev, [key]: { draft: nextDraft, isNew: existing?.isNew ?? false } };
     });
   }, [bootstrap]);
@@ -395,6 +416,8 @@ export function ConsoleProvider({ children }: { children: React.ReactNode }) {
     bootstrap,
     refreshBootstrap,
     tab,
+    connection,
+    failuresOnly,
     setTab,
     theme,
     toggleTheme,

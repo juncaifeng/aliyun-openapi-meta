@@ -19,6 +19,7 @@ export function OdDialog({
   footer?: React.ReactNode;
   kind?: 'modal' | 'modal-lg' | 'drawer';
 }) {
+  const titleId = React.useId();
   const ref = useRef<HTMLDialogElement | null>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -61,7 +62,7 @@ export function OdDialog({
       {title !== undefined && (
         <div className="modal-head">
           <div>
-            <h2 className="modal-title">{title}</h2>
+            <h2 id={titleId} className="modal-title">{title}</h2>
             {subtitle && <p className="panel-sub">{subtitle}</p>}
           </div>
           <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={() => onCloseRef.current()} aria-label="关闭">
@@ -77,6 +78,7 @@ export function OdDialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={title !== undefined ? titleId : undefined}
       className={kind === 'drawer' ? 'drawer' : `modal ${kind === 'modal-lg' ? 'modal-lg' : ''}`}
       onCancel={(e) => {
         e.preventDefault();
@@ -97,20 +99,21 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 export function CopyBtn({ text, label = '复制', small = true }: { text: string; label?: string; small?: boolean }) {
-  const [ok, setOk] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(''), 1800);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+  useEffect(() => setFeedback(''), [text]);
   return (
     <button
       type="button"
       className={`btn ${small ? 'btn-sm ' : ''}btn-outline`}
-      onClick={async () => {
-        const success = await copyText(text);
-        if (success) {
-          setOk(true);
-          setTimeout(() => setOk(false), 1500);
-        }
-      }}
+      aria-live="polite"
+      onClick={async () => setFeedback(await copyText(text) ? '已复制' : '复制失败')}
     >
-      <Icon name={ok ? 'check' : 'copy'} size={12} /> {ok ? '已复制' : label}
+      <Icon name={feedback === '已复制' ? 'check' : feedback ? 'alert' : 'copy'} size={12} /> {feedback || label}
     </button>
   );
 }

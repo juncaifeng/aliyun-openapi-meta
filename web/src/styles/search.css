@@ -1,0 +1,20 @@
+.command-search { display: flex; flex-direction: column; gap: 12px; }
+.command-search .input { min-height: 42px; font-size: 15px; }
+#quick-results { overflow-y: auto; max-height: min(45dvh, 410px); }
+.command-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  width: 100%;
+  text-align: left;
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+}
+.command-option strong { font-weight: 600; font-size: 13px; }
+.command-option small { display: block; color: var(--text-3); font-size: 12px; }
+.command-option span small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.command-option:hover { background: var(--surface-muted); }
+.command-option[aria-selected="true"] { background: var(--brand-soft); color: var(--brand-soft-text); }
+.command-option[aria-selected="true"] > small { color: inherit; }

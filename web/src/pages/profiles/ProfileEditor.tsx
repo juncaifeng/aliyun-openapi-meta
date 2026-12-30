@@ -153,16 +153,21 @@ export function ProfileEditor({
             </div>
             <p className="panel-sub">端点路径：<code className="mono">{profile.id === 'default' ? '/mcp' : `/mcp/${profile.id}`}</code></p>
           </div>
-          <div className="od-row" style={{ '--od-gap': '8px' } as any}>
-            <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>已启用</span>
+          <div className="od-cluster">
+            <button type="button" className="btn btn-sm btn-outline preview-jump" onClick={() => {
+              const panel = document.getElementById('profile-preview-col');
+              panel?.focus({ preventScroll: true });
+              panel?.scrollIntoView({ block: 'start' });
+            }}>工具预览</button>
+            <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>{profile.enabled ? '已启用' : '已停用'}</span>
             <Switch checked={profile.enabled} onChange={(v) => patch({ enabled: v })} label="启用配置档" />
           </div>
         </div>
         <div className="panel-body od-stack" style={{ '--od-gap': '16px' } as any}>
           <div className="form-grid-2">
             <div className="field">
-              <label className="field-label">配置档名称<span className="req">*</span></label>
-              <input className="input" value={profile.name} maxLength={40} onChange={(e) => patch({ name: e.target.value })} />
+              <label htmlFor="profile-name" className="field-label">配置档名称<span className="req">*</span></label>
+              <input id="profile-name" className="input" value={profile.name} maxLength={40} onChange={(e) => patch({ name: e.target.value })} />
             </div>
             <div className="field">
               <label className="field-label">用途说明</label>
@@ -358,7 +363,7 @@ export function ProfileEditor({
         </div>
       </section>
 
-      <div className="editor-actions">
+      <div className="editor-actions" data-dirty={isDirty || isNew}>
         <div className="od-cluster" style={{ '--od-gap': '8px', flexWrap: 'wrap' } as any}>
           <button type="button" className="btn btn-outline" onClick={handleClone}>
             <Icon name="copy" size={13} /> 克隆
