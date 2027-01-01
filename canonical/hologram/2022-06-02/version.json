@@ -5,14 +5,14 @@
       "deprecated": false,
       "description_en": "Creates a new agent session and returns the session ID",
       "description_zh": "用于创建一个新的Agent会话并返回会话ID",
-      "importance_score": 0.075
+      "importance_score": 0.1375
     },
     "PromptAgentSession": {
       "cmd_name": "prompt-agent-session",
       "deprecated": false,
       "description_en": "Sends a user prompt to a specified session and receives the agent response in a stream by using Server-Sent Events (SSE)",
       "description_zh": "向指定会话发送用户Prompt，并以SSE方式流式接收Agent响应",
-      "importance_score": 0.075
+      "importance_score": 0.0
     }
   },
   "endpoints": [
@@ -57,6 +57,20 @@
       "region_name_en": "Indonesia (Jakarta)",
       "region_name_zh": "印度尼西亚（雅加达）",
       "vpc_endpoint": "hologram-vpc.ap-southeast-5.aliyuncs.com"
+    },
+    {
+      "endpoint": "hologram.ap-southeast-7.aliyuncs.com",
+      "region_id": "ap-southeast-7",
+      "region_name_en": "Thailand (Bangkok)",
+      "region_name_zh": "泰国（曼谷）",
+      "vpc_endpoint": "hologram-vpc.ap-southeast-7.aliyuncs.com"
+    },
+    {
+      "endpoint": "hologram.ap-southeast-8.aliyuncs.com",
+      "region_id": "ap-southeast-8",
+      "region_name_en": "Malaysia (Johor)",
+      "region_name_zh": "马来西亚（柔佛州）",
+      "vpc_endpoint": "hologram-vpc.ap-southeast-8.aliyuncs.com"
     },
     {
       "endpoint": "hologram.cn-beijing.aliyuncs.com",
@@ -161,6 +175,13 @@
       "region_name_en": "Mexico",
       "region_name_zh": "墨西哥",
       "vpc_endpoint": "hologram-vpc.na-south-1.aliyuncs.com"
+    },
+    {
+      "endpoint": "hologram.sa-east-1.aliyuncs.com",
+      "region_id": "sa-east-1",
+      "region_name_en": "Brazil (Sau Paulo)",
+      "region_name_zh": "巴西（圣保罗）",
+      "vpc_endpoint": "hologram-vpc.sa-east-1.aliyuncs.com"
     },
     {
       "endpoint": "hologram.us-east-1.aliyuncs.com",
